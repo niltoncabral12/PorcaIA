@@ -23,6 +23,7 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import { ReproductiveCycle, AppState, AppSettings } from './types';
 import { loadState, saveState, getCyclesByProducer } from './services/storage';
+import { loadStateFromSupabase, saveStateToSupabase } from './services/supabaseStorage';
 import CycleList from './components/CycleList';
 import ScheduleTable from './components/ScheduleTable';
 import SettingsManager from './components/SettingsManager';
@@ -51,8 +52,40 @@ const App: React.FC = () => {
   const isNoProducerActive = !state.activeProducerId;
 
   useEffect(() => {
+    // Carregar dados do Supabase ao iniciar (se autenticado)
+    if (isAuthenticated) {
+      loadStateFromSupabase().then(supabaseState => {
+        setState(prev => {
+          // Mesclamos produtores do Supabase com dados locais (ciclos, configs)
+          const localState = loadState();
+          const mergedProducers = supabaseState.producers.length > 0
+            ? supabaseState.producers.map(sp => {
+              // Preservar sows/boars do localStorage se existirem
+              const localProducer = localState.producers.find(lp => lp.id === sp.id);
+              return localProducer ? { ...sp, sows: localProducer.sows, boars: localProducer.boars } : sp;
+            })
+            : localState.producers;
+
+          return {
+            ...prev,
+            producers: mergedProducers,
+            cycles: supabaseState.cycles.length > 0 ? supabaseState.cycles : localState.cycles,
+            settings: localState.settings,
+            activeProducerId: supabaseState.activeProducerId || localState.activeProducerId,
+            property: supabaseState.property.ownerName ? supabaseState.property : localState.property,
+          };
+        });
+      });
+    }
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    // Salvar no localStorage (backup local) e no Supabase
     saveState(state);
-  }, [state]);
+    if (isAuthenticated) {
+      saveStateToSupabase(state).catch(err => console.error('Erro ao sincronizar:', err));
+    }
+  }, [state, isAuthenticated]);
 
   useEffect(() => {
     if (isNoProducers && activeTab !== 'producers' && activeTab !== 'settings') {
