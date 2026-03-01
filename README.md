@@ -54,5 +54,18 @@ O **Progene** é uma plataforma avançada de gestão e controle reprodutivo para
 
 Este projeto é de uso exclusivo para a Progene Sociedade Unipessoal, Lda.
 
+## 🚀 Deploy no Vercel
+
+Este projeto está configurado para deploy imediato no **Vercel**:
+
+1. Conecte seu repositório GitHub ao Vercel.
+2. O Vercel detectará automaticamente o framework **Vite**.
+3. **Importante**: Configure as seguintes variáveis de ambiente no dashboard do Vercel:
+   - `VITE_GEMINI_API_KEY`
+   - `VITE_SUPABASE_URL`
+   - `VITE_SUPABASE_ANON_KEY`
+
+O roteamento SPA e o build já estão otimizados via `vercel.json`.
+
 ---
 Desenvolvido por **Antigravity AI Agent** para Progene.
