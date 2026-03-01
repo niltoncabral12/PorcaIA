@@ -221,7 +221,7 @@ export interface Technician {
   name: string;
   email: string;
   password?: string; // Somente para cadastro/login
-  role: 'admin' | 'technician';
+  role: 'admin' | 'técnico';
   createdAt: string;
 }
 

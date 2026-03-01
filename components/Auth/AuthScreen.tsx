@@ -26,7 +26,7 @@ const AuthScreen: React.FC = () => {
                     setError(result.message || 'Erro ao entrar. Verifique suas credenciais.');
                 }
             } else {
-                const result = await register({ email, password, name, role: 'technician' });
+                const result = await register({ email, password, name, role: 'técnico' });
                 if (result.success) {
                     setSuccess(result.message);
                     setTimeout(() => {

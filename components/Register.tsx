@@ -12,7 +12,7 @@ const Register: React.FC<RegisterProps> = ({ onSwitchToLogin }) => {
         name: '',
         email: '',
         password: '',
-        role: 'technician' as const
+        role: 'técnico' as const
     });
     const [message, setMessage] = useState({ type: '', text: '' });
     const [isLoading, setIsLoading] = useState(false);

@@ -8,7 +8,7 @@ export const authService = {
     register: async (tech: Omit<Technician, 'id' | 'createdAt'>): Promise<{ success: boolean; message: string }> => {
         const { data, error } = await supabase.auth.signUp({
             email: tech.email,
-            password: tech.password,
+            password: tech.password!,
             options: {
                 data: {
                     name: tech.name,

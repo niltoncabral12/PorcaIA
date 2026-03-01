@@ -27,7 +27,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                     id: session.user.id,
                     email: session.user.email || '',
                     name: session.user.user_metadata.name || 'Usuário',
-                    role: session.user.user_metadata.role || 'técnico',
+                    role: (session.user.user_metadata.role as 'admin' | 'técnico') || 'técnico',
                     password: '',
                     createdAt: session.user.created_at
                 };
@@ -50,7 +50,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                     id: session.user.id,
                     email: session.user.email || '',
                     name: session.user.user_metadata.name || 'Usuário',
-                    role: session.user.user_metadata.role || 'técnico',
+                    role: (session.user.user_metadata.role as 'admin' | 'técnico') || 'técnico',
                     password: '',
                     createdAt: session.user.created_at
                 };
