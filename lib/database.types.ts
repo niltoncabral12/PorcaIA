@@ -12,6 +12,8 @@ export type Database = {
             animais: {
                 Row: {
                     created_at: string | null
+                    created_by: string | null
+                    created_by_name: string | null
                     data_nascimento: string | null
                     id: string
                     identificacao: string
@@ -21,6 +23,8 @@ export type Database = {
                 }
                 Insert: {
                     created_at?: string | null
+                    created_by?: string | null
+                    created_by_name?: string | null
                     data_nascimento?: string | null
                     id?: string
                     identificacao: string
@@ -30,6 +34,8 @@ export type Database = {
                 }
                 Update: {
                     created_at?: string | null
+                    created_by?: string | null
+                    created_by_name?: string | null
                     data_nascimento?: string | null
                     id?: string
                     identificacao?: string
@@ -51,6 +57,8 @@ export type Database = {
                 Row: {
                     animal_id: string
                     created_at: string | null
+                    created_by: string | null
+                    created_by_name: string | null
                     data_evento: string
                     id: string
                     observacoes: string | null
@@ -60,6 +68,8 @@ export type Database = {
                 Insert: {
                     animal_id: string
                     created_at?: string | null
+                    created_by?: string | null
+                    created_by_name?: string | null
                     data_evento: string
                     id?: string
                     observacoes?: string | null
@@ -69,6 +79,8 @@ export type Database = {
                 Update: {
                     animal_id?: string
                     created_at?: string | null
+                    created_by?: string | null
+                    created_by_name?: string | null
                     data_evento?: string
                     id?: string
                     observacoes?: string | null
@@ -89,6 +101,8 @@ export type Database = {
                 Row: {
                     contacto: string | null
                     created_at: string | null
+                    created_by: string | null
+                    created_by_name: string | null
                     id: string
                     localizacao: string | null
                     nome: string
@@ -96,6 +110,8 @@ export type Database = {
                 Insert: {
                     contacto?: string | null
                     created_at?: string | null
+                    created_by?: string | null
+                    created_by_name?: string | null
                     id?: string
                     localizacao?: string | null
                     nome: string
@@ -103,6 +119,8 @@ export type Database = {
                 Update: {
                     contacto?: string | null
                     created_at?: string | null
+                    created_by?: string | null
+                    created_by_name?: string | null
                     id?: string
                     localizacao?: string | null
                     nome?: string
