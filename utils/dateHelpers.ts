@@ -1,0 +1,76 @@
+
+import { addDays, format, parseISO, getDay } from 'date-fns';
+import { ptBR } from 'date-fns/locale';
+
+/**
+ * LÓGICA PROGENE RIGOROSA: 
+ * 1. Protocolo Hormonal (18 dias)
+ * 2. Preparação Calor (5 dias)
+ * 3. Total Mínimo: 23 dias (D0 a D23 inclusivo, ou seja, startDate + 22 dias)
+ * 4. FATOR CRÍTICO: Inseminação deve ocorrer APENAS na quarta-feira.
+ */
+export const calculateInseminationDate = (startDate: Date): Date => {
+  // O "Dia 23" do ciclo é startDate + 22 dias se contarmos startDate como Dia 1
+  const minEligibleDate = addDays(startDate, 22);
+  const dayOfWeek = getDay(minEligibleDate); // 0=Dom, 1=Seg, 2=Ter, 3=Qua...
+
+  // Se for quarta-feira e atingiu os 23 dias inclusivos, ok.
+  // Se não for quarta-feira, pulamos para a PRÓXIMA quarta-feira.
+  // dias para chegar na quarta (3)
+  const daysToWednesday = (3 - dayOfWeek + 7) % 7;
+
+  return addDays(minEligibleDate, daysToWednesday);
+};
+
+/**
+ * Calcula a data de parto baseada nos dias de gestação configurados.
+ */
+export const calculateDueDate = (inseminationDate: Date, gestationDays: number = 114): Date => {
+  return addDays(inseminationDate, gestationDays);
+};
+
+/**
+ * Retorna o dia da semana ideal para começar o protocolo (0-6),
+ * para que a inseminação caia exatamente numa quarta-feira no Dia 23 do ciclo.
+ * 22 dias de distância (D1 ao D23). 22 % 7 = 1 dia de desvio.
+ * Se queremos que caia na Quarta (3), o início deve ser 3 - 1 = Terça (2).
+ */
+export const getIdealStartDay = (): number => {
+  return 2; // Terça-feira é o dia Progene ideal
+};
+
+/**
+ * Retorna o nome do dia da semana.
+ */
+export const getDayName = (dayIndex: number): string => {
+  const days = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
+  return days[dayIndex];
+};
+
+/**
+ * Retorna a próxima data ideal para começar o protocolo (Terça-feira).
+ */
+export const getNextIdealStartDate = (date: Date): Date => {
+  const idealDay = getIdealStartDay();
+  const currentDay = getDay(date);
+  const daysToAdd = (idealDay - currentDay + 7) % 7;
+  // Se já for terça mas queremos a próxima real pra evitar confusão imediata
+  return addDays(date, daysToAdd === 0 ? 0 : daysToAdd);
+};
+
+/**
+ * Formata data para exibição, tratando o fuso horário para evitar recuo de um dia.
+ */
+export const formatDate = (date: string | Date) => {
+  if (!date) return '---';
+  // Se for string yyyy-MM-dd, usamos parseISO para evitar problemas de fuso horário
+  const d = typeof date === 'string' ? parseISO(date.split('T')[0]) : date;
+  return format(d, 'dd/MM/yyyy', { locale: ptBR });
+};
+
+/**
+ * Formata data para o valor do input HTML date.
+ */
+export const formatDateForInput = (date: Date) => {
+  return format(date, 'yyyy-MM-dd');
+};
