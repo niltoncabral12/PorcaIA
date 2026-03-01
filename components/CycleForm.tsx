@@ -5,7 +5,8 @@ import {
   PropertyInfo,
   SowData,
   Producer,
-  SemenTraceability
+  SemenTraceability,
+  AppSettings
 } from '../types';
 import {
   calculateInseminationDate,
@@ -13,7 +14,6 @@ import {
   formatDate,
   formatDateForInput
 } from '../utils/dateHelpers';
-import { loadState } from '../services/storage';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Trash2, Calendar, PiggyBank, Save, X, Tag, Check, AlertCircle, FileText, Users, RefreshCcw, ShieldAlert } from 'lucide-react';
 import { parseISO, getDay } from 'date-fns';
@@ -25,12 +25,13 @@ interface Props {
   initialData?: ReproductiveCycle;
   producers?: Producer[];
   existingCycles?: ReproductiveCycle[];
+  producerId?: string;
+  settings: AppSettings;
 }
 
 const CATEGORIES: ('Nulípara' | 'Primípara' | 'Multípara')[] = ['Nulípara', 'Primípara', 'Multípara'];
 
-const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, initialData, producers = [], existingCycles = [] }) => {
-  const settings = useMemo(() => loadState().settings, []);
+const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, initialData, producers = [], existingCycles = [], producerId, settings }) => {
   const [startDate, setStartDate] = useState(initialData ? initialData.startDate.split('T')[0] : formatDateForInput(new Date()));
   const [hormoneType, setHormoneType] = useState(initialData?.hormoneType || settings.availableHormones[0]);
   const [inseminationType, setInseminationType] = useState<ReproductiveCycle['inseminationType']>(initialData?.inseminationType || 'IA Cervical');
@@ -84,10 +85,13 @@ const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, ini
   const [showProducerSowsModal, setShowProducerSowsModal] = useState(false);
   const [tempBatchData, setTempBatchData] = useState<{ id: string, breed: string, boarBreed: string, category: 'Nulípara' | 'Primípara' | 'Multípara' }[]>([]);
 
-  const currentProducer = useMemo(() =>
-    producers.find(p => p.name === property.ownerName && p.location === property.location),
-    [producers, property.ownerName, property.location]
-  );
+  const currentProducer = useMemo(() => {
+    const id = producerId || initialData?.producerId;
+    if (id) {
+      return producers.find(p => p.id === id);
+    }
+    return producers.find(p => p.name === property.ownerName && p.location === property.location);
+  }, [producers, property.ownerName, property.location, producerId, initialData?.producerId]);
 
   const updateDates = (startVal: string) => {
     setStartDate(startVal);

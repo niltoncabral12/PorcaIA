@@ -162,6 +162,7 @@ export interface Producer {
   installedCapacity?: number;
   technicalNotes?: string;
   registrationPhase: 'Inscrição' | 'Ativo';
+  technicianName?: string;
   sows: SowData[];
   boars: BoarData[];
 }

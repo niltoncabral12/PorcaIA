@@ -58,6 +58,7 @@ interface ProducerModuleProps {
   onSaveCycle: (cycle: ReproductiveCycle) => void;
   editingCycle: ReproductiveCycle | null;
   setEditingCycle: (cycle: ReproductiveCycle | null) => void;
+  technicianName?: string;
 }
 
 const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
@@ -68,7 +69,8 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
   onAddHandled,
   onSaveCycle,
   editingCycle,
-  setEditingCycle
+  setEditingCycle,
+  technicianName
 }) => {
   const [isAddingProducer, setIsAddingProducer] = useState(false);
   const [showChoiceModal, setShowChoiceModal] = useState(false);
@@ -155,6 +157,7 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
       installedCapacity: newProducer.installedCapacity,
       technicalNotes: newProducer.technicalNotes,
       registrationPhase: 'Inscrição',
+      technicianName: technicianName || 'Técnico Externo',
       sows: [],
       boars: []
     };
@@ -507,6 +510,11 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
                           {producer.registrationPhase}
                         </span>
                       </div>
+                      {producer.technicianName && (
+                        <p className="text-[9px] font-black text-blue-500/60 uppercase tracking-widest mt-1">
+                          Cadastrado por: {producer.technicianName}
+                        </p>
+                      )}
                     </div>
                   </div>
 
@@ -1314,6 +1322,8 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
                   } : undefined)}
                   producers={state.producers}
                   existingCycles={state.cycles}
+                  producerId={selectedProducer.id}
+                  settings={state.settings}
                 />
               </div>
             </motion.div>

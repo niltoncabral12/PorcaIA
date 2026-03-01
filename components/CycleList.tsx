@@ -1,8 +1,7 @@
 
 import React, { useState } from 'react';
-import { ReproductiveCycle, ReceiptData } from '../types';
+import { ReproductiveCycle, ReceiptData, AppSettings } from '../types';
 import { formatDate } from '../utils/dateHelpers';
-import { loadState } from '../services/storage';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Trash2,
@@ -32,15 +31,15 @@ interface Props {
   onUpdate?: (cycle: ReproductiveCycle) => void;
   title?: string;
   showAll?: boolean;
+  settings: AppSettings;
 }
 
 type TabType = 'detalhes' | 'recibo' | 'acoes';
 
-const CycleList: React.FC<Props> = ({ cycles, onDelete, onEdit, onUpdate, title }) => {
+const CycleList: React.FC<Props> = ({ cycles, onDelete, onEdit, onUpdate, title, settings }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCycle, setSelectedCycle] = useState<ReproductiveCycle | null>(null);
   const [activeTab, setActiveTab] = useState<TabType>('detalhes');
-  const settings = loadState().settings;
 
   const [receiptForm, setReceiptForm] = useState<ReceiptData>({
     hormone: { quantity: 1, unitPrice: 0 },

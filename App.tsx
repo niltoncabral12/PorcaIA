@@ -50,6 +50,7 @@ const App: React.FC = () => {
 
   const isNoProducers = state.producers.length === 0;
   const isNoProducerActive = !state.activeProducerId;
+  const [dataLoaded, setDataLoaded] = useState(false);
 
   useEffect(() => {
     // Carregar TODOS os dados do Supabase ao autenticar
@@ -66,17 +67,22 @@ const App: React.FC = () => {
             saveStateToSupabase(localState);
           }
         }
+        setDataLoaded(true);
       });
+    } else {
+      setDataLoaded(true);
     }
   }, [isAuthenticated]);
 
   useEffect(() => {
     // Salvar no localStorage (backup) e no Supabase (persistência real)
+    // SÓ salvar após os dados terem sido carregados do Supabase
     saveState(state);
-    if (isAuthenticated) {
+    if (isAuthenticated && dataLoaded) {
       saveStateToSupabase(state);
     }
-  }, [state, isAuthenticated]);
+  }, [state, isAuthenticated, dataLoaded]);
+
 
 
   useEffect(() => {
@@ -466,6 +472,7 @@ const App: React.FC = () => {
                           onEdit={handleEditCycle}
                           onUpdate={handleUpdateCycleInState}
                           title={isNoProducerActive ? "Atividades Recentes (Geral)" : `Atividades de ${activeProducer?.name}`}
+                          settings={state.settings}
                         />
                       </div>
                       <div className="space-y-8">
@@ -513,6 +520,7 @@ const App: React.FC = () => {
                 onSaveCycle={handleSaveCycle}
                 editingCycle={editingCycle}
                 setEditingCycle={setEditingCycle}
+                technicianName={user?.name}
               />
             )}
 
@@ -532,6 +540,7 @@ const App: React.FC = () => {
                   onUpdate={handleUpdateCycleInState}
                   showAll
                   title={isNoProducerActive ? "Todos os Ciclos Registrados" : `Ciclos de ${activeProducer?.name}`}
+                  settings={state.settings}
                 />
               </div>
             )}
