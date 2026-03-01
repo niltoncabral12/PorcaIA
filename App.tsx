@@ -52,40 +52,32 @@ const App: React.FC = () => {
   const isNoProducerActive = !state.activeProducerId;
 
   useEffect(() => {
-    // Carregar dados do Supabase ao iniciar (se autenticado)
+    // Carregar TODOS os dados do Supabase ao autenticar
     if (isAuthenticated) {
       loadStateFromSupabase().then(supabaseState => {
-        setState(prev => {
-          // Mesclamos produtores do Supabase com dados locais (ciclos, configs)
+        // Se o Supabase tem dados, usa-os; senão, migra o localStorage
+        if (supabaseState.producers.length > 0 || supabaseState.cycles.length > 0) {
+          setState(supabaseState);
+        } else {
+          // Primeira vez: migrar dados locais para o Supabase
           const localState = loadState();
-          const mergedProducers = supabaseState.producers.length > 0
-            ? supabaseState.producers.map(sp => {
-              // Preservar sows/boars do localStorage se existirem
-              const localProducer = localState.producers.find(lp => lp.id === sp.id);
-              return localProducer ? { ...sp, sows: localProducer.sows, boars: localProducer.boars } : sp;
-            })
-            : localState.producers;
-
-          return {
-            ...prev,
-            producers: mergedProducers,
-            cycles: supabaseState.cycles.length > 0 ? supabaseState.cycles : localState.cycles,
-            settings: localState.settings,
-            activeProducerId: supabaseState.activeProducerId || localState.activeProducerId,
-            property: supabaseState.property.ownerName ? supabaseState.property : localState.property,
-          };
-        });
+          if (localState.producers.length > 0) {
+            setState(localState);
+            saveStateToSupabase(localState);
+          }
+        }
       });
     }
   }, [isAuthenticated]);
 
   useEffect(() => {
-    // Salvar no localStorage (backup local) e no Supabase
+    // Salvar no localStorage (backup) e no Supabase (persistência real)
     saveState(state);
     if (isAuthenticated) {
-      saveStateToSupabase(state).catch(err => console.error('Erro ao sincronizar:', err));
+      saveStateToSupabase(state);
     }
   }, [state, isAuthenticated]);
+
 
   useEffect(() => {
     if (isNoProducers && activeTab !== 'producers' && activeTab !== 'settings') {

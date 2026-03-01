@@ -1,8 +1,5 @@
 import { supabase } from '../lib/supabase';
-import { AppState, Producer, ReproductiveCycle, AppSettings } from '../types';
-
-const SETTINGS_KEY = 'progene_settings';
-const ACTIVE_PRODUCER_KEY = 'progene_active_id';
+import { AppState, AppSettings } from '../types';
 
 const DEFAULT_SETTINGS: AppSettings = {
     gestationDays: 114,
@@ -21,191 +18,77 @@ const DEFAULT_SETTINGS: AppSettings = {
     }
 };
 
-// ==========================================
-// PRODUTORES — CRUD via Supabase
-// ==========================================
-
-export const fetchProducers = async (): Promise<Producer[]> => {
-    const { data, error } = await supabase
-        .from('produtores')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-    if (error) {
-        console.error('Erro ao buscar produtores:', error);
-        return [];
-    }
-
-    // Mapear dados do Supabase para o formato Producer do app
-    return (data || []).map(row => ({
-        id: row.id,
-        name: row.nome,
-        farmName: '',
-        contact: row.contacto || '',
-        email: '',
-        location: row.localizacao || '',
-        island: '',
-        municipality: '',
-        coordinates: '',
-        productionSystem: 'Semi-intensivo' as const,
-        installedCapacity: 0,
-        technicalNotes: '',
-        registrationPhase: 'Ativo' as const,
-        sows: [],
-        boars: [],
-        _createdBy: row.created_by,
-        _createdByName: row.created_by_name,
-    }));
+const DEFAULT_STATE: AppState = {
+    producers: [],
+    activeProducerId: null,
+    property: { ownerName: '', contact: '', location: '' },
+    cycles: [],
+    settings: DEFAULT_SETTINGS,
 };
 
-export const saveProducer = async (producer: Producer): Promise<boolean> => {
-    const { data: { session } } = await supabase.auth.getSession();
-    const userId = session?.user?.id;
-    const userName = session?.user?.user_metadata?.name || 'Técnico';
-
-    const { error } = await supabase
-        .from('produtores')
-        .upsert({
-            id: producer.id,
-            nome: producer.name,
-            contacto: producer.contact,
-            localizacao: producer.location,
-            created_by: userId,
-            created_by_name: userName,
-        }, { onConflict: 'id' });
-
-    if (error) {
-        console.error('Erro ao salvar produtor:', error);
-        return false;
-    }
-    return true;
-};
-
-export const deleteProducer = async (id: string): Promise<boolean> => {
-    const { error } = await supabase
-        .from('produtores')
-        .delete()
-        .eq('id', id);
-
-    if (error) {
-        console.error('Erro ao deletar produtor:', error);
-        return false;
-    }
-    return true;
-};
+// Debounce para evitar salvar muitas vezes seguidas
+let saveTimeout: ReturnType<typeof setTimeout> | null = null;
 
 // ==========================================
-// ANIMAIS — Salvar matrizes/varrões no Supabase
+// CARREGAR ESTADO COMPLETO DO SUPABASE
 // ==========================================
-
-export const saveSowsForProducer = async (producerId: string, sows: any[]): Promise<boolean> => {
-    const { data: { session } } = await supabase.auth.getSession();
-    const userId = session?.user?.id;
-    const userName = session?.user?.user_metadata?.name || 'Técnico';
-
-    // Para cada matriz, upsert no Supabase
-    for (const sow of sows) {
-        const { error } = await supabase
-            .from('animais')
-            .upsert({
-                id: sow.id,
-                produtor_id: producerId,
-                identificacao: sow.id,
-                raca: sow.breed || '',
-                data_nascimento: sow.birthDate || null,
-                status_reprodutivo: sow.status || 'Ativo',
-                created_by: userId,
-                created_by_name: userName,
-            }, { onConflict: 'id' });
-
-        if (error) {
-            console.error('Erro ao salvar animal:', error);
-        }
-    }
-    return true;
-};
-
-// ==========================================
-// EVENTOS — Salvar ciclos reprodutivos no Supabase
-// ==========================================
-
-export const saveEventForAnimal = async (animalId: string, event: any): Promise<boolean> => {
-    const { data: { session } } = await supabase.auth.getSession();
-    const userId = session?.user?.id;
-    const userName = session?.user?.user_metadata?.name || 'Técnico';
-
-    const { error } = await supabase
-        .from('eventos_reprodutivos')
-        .upsert({
-            id: event.id,
-            animal_id: animalId,
-            tipo_evento: event.tipo_evento || 'Inseminação',
-            data_evento: event.data_evento,
-            proxima_data: event.proxima_data || null,
-            observacoes: event.observacoes || '',
-            created_by: userId,
-            created_by_name: userName,
-        }, { onConflict: 'id' });
-
-    if (error) {
-        console.error('Erro ao salvar evento:', error);
-        return false;
-    }
-    return true;
-};
-
-// ==========================================
-// ESTADO COMPLETO — Load & Save (híbrido)
-// Os dados dos produtores vêm do Supabase.
-// Configurações e ciclos detalhados ficam no localStorage
-// até a migração completa.
-// ==========================================
-
 export const loadStateFromSupabase = async (): Promise<AppState> => {
-    const producers = await fetchProducers();
+    try {
+        const { data, error } = await supabase
+            .from('app_state')
+            .select('data')
+            .eq('id', 'global')
+            .single();
 
-    // Configurações e ciclos ainda do localStorage (migração gradual)
-    const settingsJson = localStorage.getItem(SETTINGS_KEY);
-    const settings: AppSettings = settingsJson ? JSON.parse(settingsJson) : DEFAULT_SETTINGS;
-    const activeProducerId = localStorage.getItem(ACTIVE_PRODUCER_KEY);
-
-    // Carregar ciclos do localStorage para cada produtor
-    const cycles: ReproductiveCycle[] = [];
-    for (const p of producers) {
-        const cyclesJson = localStorage.getItem(`progene_cycles_${p.id}`);
-        if (cyclesJson) {
-            cycles.push(...JSON.parse(cyclesJson));
+        if (error || !data) {
+            console.log('Sem dados no Supabase, usando estado padrão.');
+            return DEFAULT_STATE;
         }
+
+        const savedState = data.data as AppState;
+
+        // Garantir que todos os campos existem (proteção contra dados parciais)
+        return {
+            producers: savedState.producers || [],
+            activeProducerId: savedState.activeProducerId || null,
+            property: savedState.property || DEFAULT_STATE.property,
+            cycles: savedState.cycles || [],
+            settings: savedState.settings || DEFAULT_SETTINGS,
+        };
+    } catch (err) {
+        console.error('Erro ao carregar do Supabase:', err);
+        return DEFAULT_STATE;
     }
-
-    const activeProducer = activeProducerId ? producers.find(p => p.id === activeProducerId) : null;
-
-    return {
-        producers,
-        activeProducerId,
-        settings,
-        cycles,
-        property: activeProducer ? {
-            ownerName: activeProducer.name,
-            contact: activeProducer.contact,
-            location: activeProducer.location,
-        } : { ownerName: '', contact: '', location: '' },
-    };
 };
 
+// ==========================================
+// SALVAR ESTADO COMPLETO NO SUPABASE
+// ==========================================
 export const saveStateToSupabase = async (state: AppState): Promise<void> => {
-    // Salvar configurações localmente
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings));
+    // Debounce: esperar 1.5s antes de salvar para evitar spam
+    if (saveTimeout) clearTimeout(saveTimeout);
 
-    if (state.activeProducerId) {
-        localStorage.setItem(ACTIVE_PRODUCER_KEY, state.activeProducerId);
-        // Salvar ciclos do produtor ativo
-        const activeCycles = state.cycles.filter(c => c.producerId === state.activeProducerId);
-        localStorage.setItem(`progene_cycles_${state.activeProducerId}`, JSON.stringify(activeCycles));
-    }
+    saveTimeout = setTimeout(async () => {
+        try {
+            const { data: { session } } = await supabase.auth.getSession();
+            const userId = session?.user?.id;
+            const userName = session?.user?.user_metadata?.name || 'Técnico';
 
-    // Salvar cada produtor no Supabase
-    for (const producer of state.producers) {
-        await saveProducer(producer);
-    }
+            const { error } = await supabase
+                .from('app_state')
+                .upsert({
+                    id: 'global',
+                    data: state,
+                    updated_at: new Date().toISOString(),
+                    updated_by: userId,
+                    updated_by_name: userName,
+                }, { onConflict: 'id' });
+
+            if (error) {
+                console.error('Erro ao salvar no Supabase:', error);
+            }
+        } catch (err) {
+            console.error('Erro de conexão ao salvar:', err);
+        }
+    }, 1500);
 };
