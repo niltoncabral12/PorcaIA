@@ -1,183 +1,310 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { LogIn, Mail, Lock, Sparkles, UserPlus, AlertCircle, User, CheckCircle2, ArrowRight } from 'lucide-react';
+import { LogIn, Mail, Lock, UserPlus, AlertCircle, User, CheckCircle2, ArrowRight, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
 const AuthScreen: React.FC = () => {
     const [view, setView] = useState<'login' | 'register'>('login');
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
+    const [confirmPassword, setConfirmPassword] = useState('');
     const [name, setName] = useState('');
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
     const [isLoading, setIsLoading] = useState(false);
+    const [showPassword, setShowPassword] = useState(false);
+    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
     const { login, register } = useAuth();
+
+    const validateForm = (): string | null => {
+        if (view === 'register') {
+            if (!name.trim()) return 'Por favor, insira o seu nome completo.';
+            if (name.trim().length < 3) return 'O nome deve ter pelo menos 3 caracteres.';
+        }
+        if (!email.trim()) return 'Por favor, insira o seu email.';
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return 'Por favor, insira um email válido.';
+        if (password.length < 6) return 'A senha deve ter pelo menos 6 caracteres.';
+        if (view === 'register' && password !== confirmPassword) {
+            return 'As senhas não coincidem.';
+        }
+        return null;
+    };
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setError('');
         setSuccess('');
+
+        const validationError = validateForm();
+        if (validationError) {
+            setError(validationError);
+            return;
+        }
+
         setIsLoading(true);
 
         try {
             if (view === 'login') {
                 const result = await login(email, password);
                 if (!result.success) {
-                    setError(result.message || 'Erro ao entrar. Verifique suas credenciais.');
+                    setError(result.message || 'Credenciais inválidas. Tente novamente.');
                 }
             } else {
                 const result = await register({ email, password, name, role: 'técnico' });
                 if (result.success) {
                     setSuccess(result.message);
+                    setEmail('');
+                    setPassword('');
+                    setConfirmPassword('');
+                    setName('');
                     setTimeout(() => {
                         setView('login');
                         setSuccess('');
                     }, 3000);
                 } else {
-                    setError(result.message || 'Erro ao cadastrar.');
+                    setError(result.message || 'Erro ao cadastrar. Tente novamente.');
                 }
             }
         } catch (err) {
-            setError('Ocorreu um erro inesperado.');
+            setError('Ocorreu um erro inesperado. Verifique sua conexão.');
         } finally {
             setIsLoading(false);
         }
     };
 
+    const switchView = (newView: 'login' | 'register') => {
+        setView(newView);
+        setError('');
+        setSuccess('');
+        setPassword('');
+        setConfirmPassword('');
+    };
+
+    const passwordStrength = (pwd: string): { label: string; color: string; width: string } => {
+        if (pwd.length === 0) return { label: '', color: '', width: '0%' };
+        if (pwd.length < 6) return { label: 'Fraca', color: 'bg-red-400', width: '25%' };
+        if (pwd.length < 8) return { label: 'Média', color: 'bg-yellow-400', width: '50%' };
+        if (/(?=.*[A-Z])(?=.*[0-9])/.test(pwd)) return { label: 'Forte', color: 'bg-emerald-400', width: '100%' };
+        return { label: 'Boa', color: 'bg-blue-400', width: '75%' };
+    };
+
+    const strength = passwordStrength(password);
+
     return (
-        <div className="min-h-screen flex items-center justify-center bg-[#f8fafc] p-6 overflow-hidden relative">
-            {/* Elementos Decorativos de Fundo */}
-            <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-blue-500/5 rounded-full blur-[120px]" />
-            <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-cyan-500/5 rounded-full blur-[120px]" />
+        <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-50 via-blue-50/30 to-slate-100 p-4 sm:p-6 overflow-hidden relative">
+            {/* Elementos Decorativos */}
+            <div className="absolute top-[-15%] left-[-10%] w-[50%] h-[50%] bg-blue-500/5 rounded-full blur-[150px]" />
+            <div className="absolute bottom-[-15%] right-[-10%] w-[50%] h-[50%] bg-cyan-500/5 rounded-full blur-[150px]" />
+            <div className="absolute top-[30%] right-[10%] w-[20%] h-[20%] bg-indigo-500/3 rounded-full blur-[100px]" />
 
             <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="bg-white rounded-[3rem] p-8 md:p-12 max-w-lg w-full shadow-[0_32px_64px_-12px_rgba(0,0,0,0.08)] border border-slate-100 relative z-10"
+                initial={{ opacity: 0, y: 20, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{ duration: 0.5, ease: 'easeOut' }}
+                className="bg-white/95 backdrop-blur-xl rounded-[2.5rem] p-7 sm:p-10 md:p-12 max-w-[460px] w-full shadow-[0_32px_80px_-12px_rgba(0,0,0,0.1)] border border-white/80 relative z-10"
             >
-                <div className="flex flex-col items-center mb-10">
+                {/* Logo */}
+                <div className="flex flex-col items-center mb-8">
                     <motion.div
-                        whileHover={{ scale: 1.05, rotate: 5 }}
-                        className="w-20 h-20 bg-gradient-to-br from-blue-600 to-cyan-500 rounded-[2rem] flex items-center justify-center shadow-2xl shadow-blue-500/30 mb-6"
+                        initial={{ scale: 0.8, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        transition={{ delay: 0.2, duration: 0.4 }}
+                        className="mb-4"
                     >
-                        <Sparkles size={40} className="text-white" />
+                        <img
+                            src="/logo-progene.png"
+                            alt="Progene - Melhoramento Genético Animal"
+                            className="h-16 sm:h-20 w-auto object-contain"
+                        />
                     </motion.div>
-                    <h1 className="text-4xl font-black text-slate-900 tracking-tighter italic uppercase text-center flex items-center gap-2">
-                        Progene
-                    </h1>
-                    <p className="text-slate-400 font-bold uppercase tracking-[0.2em] text-[10px] mt-3 bg-slate-50 px-4 py-1.5 rounded-full">
+                    <motion.p
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        transition={{ delay: 0.4 }}
+                        className="text-slate-400 font-bold uppercase tracking-[0.25em] text-[9px] sm:text-[10px] mt-1 bg-slate-50 px-4 py-1.5 rounded-full border border-slate-100"
+                    >
                         Portal do Técnico Especialista
-                    </p>
+                    </motion.p>
                 </div>
 
-                <div className="flex p-1.5 bg-slate-100 rounded-2xl mb-10">
+                {/* Tabs Login / Registro */}
+                <div className="flex p-1.5 bg-slate-100/80 rounded-2xl mb-8">
                     <button
-                        onClick={() => { setView('login'); setError(''); }}
-                        className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${view === 'login' ? 'bg-white text-blue-600 shadow-md' : 'text-slate-400 hover:text-slate-600'
+                        onClick={() => switchView('login')}
+                        className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-xl text-[10px] sm:text-xs font-black uppercase tracking-widest transition-all duration-300 ${view === 'login'
+                            ? 'bg-white text-blue-600 shadow-lg shadow-blue-500/10'
+                            : 'text-slate-400 hover:text-slate-600'
                             }`}
                     >
-                        <LogIn size={16} /> Entrar
+                        <LogIn size={15} /> Entrar
                     </button>
                     <button
-                        onClick={() => { setView('register'); setError(''); }}
-                        className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${view === 'register' ? 'bg-white text-blue-600 shadow-md' : 'text-slate-400 hover:text-slate-600'
+                        onClick={() => switchView('register')}
+                        className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-xl text-[10px] sm:text-xs font-black uppercase tracking-widest transition-all duration-300 ${view === 'register'
+                            ? 'bg-white text-blue-600 shadow-lg shadow-blue-500/10'
+                            : 'text-slate-400 hover:text-slate-600'
                             }`}
                     >
-                        <UserPlus size={16} /> Criar Conta
+                        <UserPlus size={15} /> Criar Conta
                     </button>
                 </div>
 
-                <form onSubmit={handleSubmit} className="space-y-6">
+                {/* Formulário */}
+                <form onSubmit={handleSubmit} className="space-y-5">
                     <AnimatePresence mode="wait">
                         <motion.div
                             key={view}
                             initial={{ opacity: 0, x: view === 'login' ? -20 : 20 }}
                             animate={{ opacity: 1, x: 0 }}
                             exit={{ opacity: 0, x: view === 'login' ? 20 : -20 }}
-                            transition={{ duration: 0.2 }}
-                            className="space-y-6"
+                            transition={{ duration: 0.25 }}
+                            className="space-y-5"
                         >
+                            {/* Campo Nome (só no registro) */}
                             {view === 'register' && (
-                                <div className="space-y-2">
+                                <div className="space-y-1.5">
                                     <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Nome Completo</label>
                                     <div className="relative group">
-                                        <User className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-blue-600 transition-colors" size={20} />
+                                        <User className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-blue-600 transition-colors" size={18} />
                                         <input
                                             type="text"
                                             value={name}
                                             onChange={(e) => setName(e.target.value)}
                                             required
-                                            className="w-full pl-12 pr-6 py-4 bg-slate-50 border-2 border-transparent focus:border-blue-600 focus:bg-white rounded-2xl outline-none transition-all font-bold text-slate-700 placeholder:text-slate-300 shadow-inner"
+                                            className="w-full pl-11 pr-5 py-3.5 bg-slate-50 border-2 border-transparent focus:border-blue-500 focus:bg-white rounded-2xl outline-none transition-all font-semibold text-sm text-slate-700 placeholder:text-slate-300"
                                             placeholder="Ex: Roberto Silva"
                                         />
                                     </div>
                                 </div>
                             )}
 
-                            <div className="space-y-2">
-                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Endereço de Email</label>
+                            {/* Campo Email */}
+                            <div className="space-y-1.5">
+                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Email</label>
                                 <div className="relative group">
-                                    <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-blue-600 transition-colors" size={20} />
+                                    <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-blue-600 transition-colors" size={18} />
                                     <input
                                         type="email"
                                         value={email}
                                         onChange={(e) => setEmail(e.target.value)}
                                         required
-                                        className="w-full pl-12 pr-6 py-4 bg-slate-50 border-2 border-transparent focus:border-blue-600 focus:bg-white rounded-2xl outline-none transition-all font-bold text-slate-700 placeholder:text-slate-300 shadow-inner"
+                                        className="w-full pl-11 pr-5 py-3.5 bg-slate-50 border-2 border-transparent focus:border-blue-500 focus:bg-white rounded-2xl outline-none transition-all font-semibold text-sm text-slate-700 placeholder:text-slate-300"
                                         placeholder="seu@email.com"
                                     />
                                 </div>
                             </div>
 
-                            <div className="space-y-2">
-                                <div className="flex justify-between items-center ml-1">
-                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Senha de Acesso</label>
-                                </div>
+                            {/* Campo Senha */}
+                            <div className="space-y-1.5">
+                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Senha</label>
                                 <div className="relative group">
-                                    <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-blue-600 transition-colors" size={20} />
+                                    <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-blue-600 transition-colors" size={18} />
                                     <input
-                                        type="password"
+                                        type={showPassword ? 'text' : 'password'}
                                         value={password}
                                         onChange={(e) => setPassword(e.target.value)}
                                         required
-                                        className="w-full pl-12 pr-6 py-4 bg-slate-50 border-2 border-transparent focus:border-blue-600 focus:bg-white rounded-2xl outline-none transition-all font-bold text-slate-700 placeholder:text-slate-300 shadow-inner"
+                                        minLength={6}
+                                        className="w-full pl-11 pr-12 py-3.5 bg-slate-50 border-2 border-transparent focus:border-blue-500 focus:bg-white rounded-2xl outline-none transition-all font-semibold text-sm text-slate-700 placeholder:text-slate-300"
                                         placeholder="••••••••"
                                     />
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowPassword(!showPassword)}
+                                        className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-300 hover:text-slate-500 transition-colors"
+                                    >
+                                        {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                                    </button>
                                 </div>
+                                {/* Indicador de força da senha (só no registro) */}
+                                {view === 'register' && password.length > 0 && (
+                                    <motion.div
+                                        initial={{ opacity: 0, height: 0 }}
+                                        animate={{ opacity: 1, height: 'auto' }}
+                                        className="flex items-center gap-2 mt-1.5 ml-1"
+                                    >
+                                        <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                                            <motion.div
+                                                initial={{ width: 0 }}
+                                                animate={{ width: strength.width }}
+                                                className={`h-full rounded-full ${strength.color}`}
+                                                transition={{ duration: 0.3 }}
+                                            />
+                                        </div>
+                                        <span className="text-[9px] font-black uppercase tracking-wider text-slate-400">{strength.label}</span>
+                                    </motion.div>
+                                )}
                             </div>
+
+                            {/* Campo Confirmar Senha (só no registro) */}
+                            {view === 'register' && (
+                                <div className="space-y-1.5">
+                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Confirmar Senha</label>
+                                    <div className="relative group">
+                                        <ShieldCheck className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-blue-600 transition-colors" size={18} />
+                                        <input
+                                            type={showConfirmPassword ? 'text' : 'password'}
+                                            value={confirmPassword}
+                                            onChange={(e) => setConfirmPassword(e.target.value)}
+                                            required
+                                            minLength={6}
+                                            className={`w-full pl-11 pr-12 py-3.5 bg-slate-50 border-2 border-transparent focus:bg-white rounded-2xl outline-none transition-all font-semibold text-sm text-slate-700 placeholder:text-slate-300 ${confirmPassword && password !== confirmPassword
+                                                ? 'focus:border-red-400 border-red-200'
+                                                : confirmPassword && password === confirmPassword
+                                                    ? 'focus:border-emerald-400 border-emerald-200'
+                                                    : 'focus:border-blue-500'
+                                                }`}
+                                            placeholder="Repita a senha"
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                                            className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-300 hover:text-slate-500 transition-colors"
+                                        >
+                                            {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                                        </button>
+                                    </div>
+                                    {confirmPassword && password !== confirmPassword && (
+                                        <p className="text-[10px] font-bold text-red-400 ml-1">As senhas não coincidem</p>
+                                    )}
+                                </div>
+                            )}
                         </motion.div>
                     </AnimatePresence>
 
+                    {/* Mensagens de Erro */}
                     {error && (
                         <motion.div
-                            initial={{ opacity: 0, scale: 0.9 }}
-                            animate={{ opacity: 1, scale: 1 }}
-                            className="flex items-center gap-3 p-4 bg-red-50 text-red-600 rounded-2xl border border-red-100"
+                            initial={{ opacity: 0, scale: 0.95, y: -5 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            className="flex items-center gap-3 p-3.5 bg-red-50 text-red-600 rounded-2xl border border-red-100"
                         >
-                            <div className="p-1.5 bg-white rounded-lg shadow-sm">
-                                <AlertCircle size={18} />
+                            <div className="p-1.5 bg-white rounded-lg shadow-sm shrink-0">
+                                <AlertCircle size={16} />
                             </div>
-                            <p className="text-xs font-black uppercase tracking-wider">{error}</p>
+                            <p className="text-[11px] font-bold leading-tight">{error}</p>
                         </motion.div>
                     )}
 
+                    {/* Mensagens de Sucesso */}
                     {success && (
                         <motion.div
-                            initial={{ opacity: 0, scale: 0.9 }}
-                            animate={{ opacity: 1, scale: 1 }}
-                            className="flex items-center gap-3 p-4 bg-emerald-50 text-emerald-600 rounded-2xl border border-emerald-100"
+                            initial={{ opacity: 0, scale: 0.95, y: -5 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            className="flex items-center gap-3 p-3.5 bg-emerald-50 text-emerald-600 rounded-2xl border border-emerald-100"
                         >
-                            <div className="p-1.5 bg-white rounded-lg shadow-sm">
-                                <CheckCircle2 size={18} />
+                            <div className="p-1.5 bg-white rounded-lg shadow-sm shrink-0">
+                                <CheckCircle2 size={16} />
                             </div>
-                            <p className="text-xs font-black uppercase tracking-wider">{success}</p>
+                            <p className="text-[11px] font-bold leading-tight">{success}</p>
                         </motion.div>
                     )}
 
+                    {/* Botão de Submissão */}
                     <button
                         type="submit"
                         disabled={isLoading}
-                        className="w-full relative overflow-hidden group py-5 bg-slate-900 hover:bg-black disabled:bg-slate-200 text-white rounded-3xl font-black uppercase tracking-[0.2em] text-xs shadow-2xl transition-all"
+                        className="w-full relative overflow-hidden group py-4 sm:py-5 bg-slate-900 hover:bg-black disabled:bg-slate-200 disabled:cursor-not-allowed text-white rounded-2xl font-black uppercase tracking-[0.2em] text-[10px] sm:text-xs shadow-2xl shadow-slate-900/20 transition-all duration-300"
                     >
                         <div className="relative z-10 flex items-center justify-center gap-3">
                             {isLoading ? (
@@ -189,7 +316,7 @@ const AuthScreen: React.FC = () => {
                             ) : (
                                 <>
                                     {view === 'login' ? 'Iniciar Sessão' : 'Confirmar Cadastro'}
-                                    <ArrowRight size={18} className="group-hover:translate-x-1 transition-transform" />
+                                    <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform" />
                                 </>
                             )}
                         </div>
@@ -197,12 +324,11 @@ const AuthScreen: React.FC = () => {
                     </button>
                 </form>
 
-                <div className="mt-12 text-center">
-                    <p className="text-slate-300 font-bold uppercase tracking-[0.2em] text-[9px] mb-4">Parceiro Tecnológico</p>
-                    <div className="flex items-center justify-center gap-6 grayscale opacity-30 hover:grayscale-0 hover:opacity-100 transition-all duration-700">
-                        <div className="h-6 w-24 bg-slate-200 rounded-lg animate-pulse" />
-                        <div className="h-6 w-24 bg-slate-200 rounded-lg animate-pulse" />
-                    </div>
+                {/* Footer */}
+                <div className="mt-8 text-center">
+                    <p className="text-slate-300 font-bold uppercase tracking-[0.2em] text-[8px]">
+                        © {new Date().getFullYear()} Progene · Melhoramento Genético Animal
+                    </p>
                 </div>
             </motion.div>
         </div>
