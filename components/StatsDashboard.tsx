@@ -88,47 +88,63 @@ const StatsDashboard: React.FC<StatsDashboardProps> = React.memo(({ state, onSel
   const isGlobal = !state.activeProducerId;
   const currentStats = isGlobal ? globalStats : stats;
   const alerts = React.useMemo(() => getSowAlerts(state, isGlobal), [state, isGlobal]);
+  const [showAllAlerts, setShowAllAlerts] = React.useState(false);
+  const displayAlerts = showAllAlerts ? alerts : alerts.slice(0, 2);
 
   return (
     <div className="space-y-8">
       {alerts.length > 0 && (
         <div className="flex flex-col gap-3">
-          {alerts.map((alert, index) => (
-            <motion.div
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: index * 0.1 }}
-              key={`${alert.sowId}-${index}`}
-              className={`p-4 rounded-2xl border flex items-center justify-between shadow-sm ${alert.isLate
+          <AnimatePresence>
+            {displayAlerts.map((alert, index) => (
+              <motion.div
+                initial={{ opacity: 0, height: 0, marginBottom: 0 }}
+                animate={{ opacity: 1, height: 'auto', marginBottom: 12 }}
+                exit={{ opacity: 0, height: 0, marginBottom: 0 }}
+                transition={{ duration: 0.3 }}
+                key={`${alert.sowId}-${index}`}
+                className={`p-4 rounded-2xl border flex flex-col sm:flex-row items-start sm:items-center justify-between shadow-sm gap-4 ${alert.isLate
                   ? 'bg-rose-50 border-rose-200 text-rose-800'
                   : 'bg-amber-50 border-amber-200 text-amber-800'
-                }`}
+                  }`}
+              >
+                <div className="flex items-center gap-4">
+                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${alert.isLate ? 'bg-rose-100 text-rose-600' : 'bg-amber-100 text-amber-600'
+                    }`}>
+                    <AlertTriangle size={20} />
+                  </div>
+                  <div>
+                    <h4 className="font-black tracking-tight text-sm uppercase">
+                      {alert.isLate ? '⚠ Cio Atrasado' : 'Atenção: Cio Próximo'}
+                    </h4>
+                    <p className="text-xs sm:text-sm font-medium mt-0.5">
+                      Matriz <span className="font-bold">#{alert.sowId}</span> {isGlobal && `(${alert.producerName})`}
+                      {alert.isLate
+                        ? ' está atrasada para o cio.'
+                        : ` em ${alert.days} dia${alert.days !== 1 ? 's' : ''}.`}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex bg-white/50 px-3 py-1.5 rounded-lg border border-white/20 items-center justify-center gap-2 self-end sm:self-auto">
+                  <Clock size={14} className="opacity-50" />
+                  <span className="font-black uppercase tracking-widest text-[10px]">
+                    {alert.date.toLocaleDateString('pt-BR')}
+                  </span>
+                </div>
+              </motion.div>
+            ))}
+          </AnimatePresence>
+          {alerts.length > 2 && (
+            <button
+              onClick={() => setShowAllAlerts(!showAllAlerts)}
+              className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 hover:text-blue-600 transition-colors py-2 flex items-center justify-center gap-2"
             >
-              <div className="flex items-center gap-4">
-                <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${alert.isLate ? 'bg-rose-100 text-rose-600' : 'bg-amber-100 text-amber-600'
-                  }`}>
-                  <AlertTriangle size={20} />
-                </div>
-                <div>
-                  <h4 className="font-black tracking-tight text-sm uppercase">
-                    {alert.isLate ? '⚠ Cio Atrasado' : 'Atenção: Cio Próximo'}
-                  </h4>
-                  <p className="text-sm font-medium mt-0.5">
-                    Matriz <span className="font-bold">#{alert.sowId}</span> {isGlobal && `(${alert.producerName})`}
-                    {alert.isLate
-                      ? ' está atrasada para o cio.'
-                      : ` entra em cio em ${alert.days} dia${alert.days !== 1 ? 's' : ''}.`}
-                  </p>
-                </div>
-              </div>
-              <div className="flex bg-white/50 px-3 py-1.5 rounded-lg border border-white/20 items-center justify-center gap-2">
-                <Clock size={16} className="opacity-50" />
-                <span className="font-black uppercase tracking-widest text-xs">
-                  {alert.date.toLocaleDateString('pt-BR')}
-                </span>
-              </div>
-            </motion.div>
-          ))}
+              {showAllAlerts ? 'Ver Menos Alertas' : `Ver Mais ${alerts.length - 2} Alertas`}
+              <motion.div animate={{ rotate: showAllAlerts ? 180 : 0 }}>
+                <ArrowRight size={12} className="rotate-90" />
+              </motion.div>
+            </button>
+          )}
         </div>
       )}
       <header className="flex items-center gap-3 mb-2">
@@ -356,15 +372,17 @@ const StatCard = ({ icon, label, value, color }: { icon: React.ReactNode, label:
   <motion.div
     initial={{ opacity: 0, y: 10 }}
     animate={{ opacity: 1, y: 0 }}
-    className="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 flex items-center gap-4"
+    whileHover={{ y: -4 }}
+    className="bg-white p-4 sm:p-5 rounded-2xl shadow-sm border border-slate-100 flex items-center gap-3 sm:gap-4 overflow-hidden relative group"
   >
-    <div className={`p-3 rounded-xl ${color}`}>
-      {React.isValidElement(icon) ? React.cloneElement(icon as React.ReactElement<{ size?: number }>, { size: 24 }) : icon}
+    <div className={`p-2.5 sm:p-3 rounded-xl transition-colors ${color} group-hover:bg-blue-600 group-hover:text-white`}>
+      {React.isValidElement(icon) ? React.cloneElement(icon as React.ReactElement<{ size?: number }>, { size: 20 }) : icon}
     </div>
-    <div>
-      <p className="text-xs font-medium text-slate-500">{label}</p>
-      <p className="text-xl font-bold text-slate-800">{value}</p>
+    <div className="min-w-0">
+      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest truncate">{label}</p>
+      <p className="text-lg sm:text-xl font-black text-slate-800 tracking-tighter">{value}</p>
     </div>
+    <div className="absolute top-0 right-0 w-16 h-16 bg-gradient-to-br from-white/0 to-slate-50/50 -mr-8 -mt-8 rounded-full group-hover:scale-150 transition-transform duration-500" />
   </motion.div>
 );
 

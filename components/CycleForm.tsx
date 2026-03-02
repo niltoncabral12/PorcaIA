@@ -35,7 +35,15 @@ const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, ini
   const [startDate, setStartDate] = useState(initialData ? initialData.startDate.split('T')[0] : formatDateForInput(new Date()));
   const [hormoneType, setHormoneType] = useState(initialData?.hormoneType || settings.availableHormones[0]);
   const [inseminationType, setInseminationType] = useState<ReproductiveCycle['inseminationType']>(initialData?.inseminationType || 'IA Cervical');
-  const [sows, setSows] = useState<SowData[]>(initialData?.sows || []);
+  const isExistingCycle = !!initialData?.id && !initialData.id.startsWith('CYC-'); // CYC- é usado para novos
+
+  const [sows, setSows] = useState<SowData[]>(() => {
+    // Se for pré-seleção do dossiê (1 porca), não colocamos na tabela ainda para ela aparecer no formulário
+    if (initialData?.sows?.length === 1 && !isExistingCycle) {
+      return [];
+    }
+    return initialData?.sows || [];
+  });
   const [observations, setObservations] = useState(initialData?.observations || '');
 
   const [semenTraceability, setSemenTraceability] = useState<SemenTraceability>(initialData?.semenTraceability || {
@@ -76,10 +84,32 @@ const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, ini
   });
 
   const [batchCount, setBatchCount] = useState(1);
-  const [batchBreed, setBatchBreed] = useState<string>(settings.sowBreeds[0] || '');
-  const [batchCategory, setBatchCategory] = useState<'Nulípara' | 'Primípara' | 'Multípara'>('Nulípara');
-  const [batchBoarBreed, setBatchBoarBreed] = useState<string>(settings.boarBreeds[0] || '');
-  const [singleSowId, setSingleSowId] = useState('');
+  const [batchBreed, setBatchBreed] = useState<string>(() => {
+    if (initialData?.sows?.length === 1 && !isExistingCycle) return initialData.sows[0].breed;
+    return settings.sowBreeds[0] || '';
+  });
+  const [batchCategory, setBatchCategory] = useState<'Nulípara' | 'Primípara' | 'Multípara'>(() => {
+    if (initialData?.sows?.length === 1 && !isExistingCycle) return initialData.sows[0].category;
+    return 'Nulípara';
+  });
+  const [batchBoarBreed, setBatchBoarBreed] = useState<string>(() => {
+    if (initialData?.sows?.length === 1 && !isExistingCycle) return initialData.sows[0].boarBreed || settings.boarBreeds[0] || '';
+    return settings.boarBreeds[0] || '';
+  });
+  const [singleSowId, setSingleSowId] = useState(() => {
+    // Se temos exatamente uma porca pré-selecionada e não estamos editando um ciclo existente
+    if (initialData?.sows?.length === 1 && !initialData.id.includes('CYC-LOG')) {
+      return initialData.sows[0].id;
+    }
+    return '';
+  });
+  const [batchParity, setBatchParity] = useState<number>(() => {
+    if (initialData?.sows?.length === 1 && !isExistingCycle) {
+      const sow = initialData.sows[0];
+      return sow.category === 'Nulípara' ? 1 : (sow.parity || 2);
+    }
+    return 1;
+  });
 
   const [showBatchModal, setShowBatchModal] = useState(false);
   const [showProducerSowsModal, setShowProducerSowsModal] = useState(false);
@@ -150,9 +180,11 @@ const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, ini
       producerId: currentProducer?.id || '',
       breed: existingSow ? existingSow.breed : batchBreed,
       category: existingSow ? existingSow.category : batchCategory,
+      parity: batchParity || (existingSow?.category === 'Nulípara' ? 1 : 2),
       boarBreed: batchBoarBreed
     }]);
     setSingleSowId('');
+    setBatchParity(1);
   };
 
   const confirmBatchAddition = () => {
@@ -204,19 +236,6 @@ const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, ini
     setSows(sows.filter((_, i) => i !== index));
   };
 
-  const updateSowId = (index: number, newId: string) => {
-    const trimmedId = newId.trim();
-    if (trimmedId && isIdInUse(trimmedId, index)) {
-      // We don't block typing but we could show a warning or revert.
-      // The user said "não deve aceitar". 
-      // Blocking typing is hard for UX. 
-      // Let's check on blur or just let them type and block save?
-      // Actually, let's just update and we can validate on handleSave too.
-    }
-    const updated = [...sows];
-    updated[index].id = newId;
-    setSows(updated);
-  };
 
   const handleSave = () => {
     if (!currentProducer) {
@@ -225,11 +244,29 @@ const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, ini
     }
 
     if (sows.length === 0) {
+      // Se não tem porcas na tabela, mas o ID único está preenchido, tenta adicionar automaticamente
+      if (singleSowId) {
+        const trimmedId = singleSowId.trim();
+        const existingSow = currentProducer?.sows.find(s => s.id === trimmedId);
+        const autoSow: SowData = {
+          id: trimmedId,
+          producerId: currentProducer?.id || '',
+          breed: existingSow ? existingSow.breed : batchBreed,
+          category: existingSow ? existingSow.category : batchCategory,
+          parity: batchParity || (existingSow?.category === 'Nulípara' ? 1 : 2),
+          boarBreed: batchBoarBreed
+        };
+        handleSaveWithSows([autoSow]);
+        return;
+      }
       alert('Adicione pelo menos uma porca ao ciclo.');
       return;
     }
+    handleSaveWithSows(sows);
+  };
 
-    const ids = sows.map(s => s.id.trim());
+  const handleSaveWithSows = (finalSows: SowData[]) => {
+    const ids = finalSows.map(s => s.id.trim());
     const hasDuplicatesInForm = ids.some((id, index) => ids.indexOf(id) !== index);
     if (hasDuplicatesInForm) {
       alert('Existem porcas com IDs/Brincos duplicados neste ciclo. Por favor, corrija antes de salvar.');
@@ -237,12 +274,12 @@ const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, ini
     }
 
     const cycle: ReproductiveCycle = {
-      id: initialData?.id || Date.now().toString(),
+      id: initialData?.id || `CYC-LOG-${Date.now()}`,
       producerId: currentProducer?.id || '',
       startDate: startDate,
       hormoneType,
       inseminationType,
-      sows,
+      sows: finalSows,
       inseminationDate,
       dueDate,
       property,
@@ -375,13 +412,13 @@ const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, ini
           <p className="text-xs font-black text-slate-500 flex items-center gap-2 uppercase tracking-widest">
             <Tag size={16} className="text-blue-600" /> Adicionar Animal / Registro em Lote
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-6 items-end">
             <div className="space-y-2">
               <label className="text-[10px] text-slate-400 font-black uppercase tracking-widest ml-1">Qtd</label>
               <input
                 type="number"
                 min="1"
-                className="w-full px-4 py-3 rounded-xl border border-slate-200 font-bold text-slate-700 focus:ring-2 focus:ring-blue-600 outline-none"
+                className="w-full px-4 py-3 rounded-xl border border-slate-200 font-bold text-slate-700 focus:ring-2 focus:ring-blue-600 outline-none bg-white"
                 value={batchCount}
                 onChange={e => setBatchCount(parseInt(e.target.value) || 1)}
               />
@@ -390,7 +427,7 @@ const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, ini
               <div className="space-y-2">
                 <label className="text-[10px] text-slate-400 font-black uppercase tracking-widest ml-1">Brinco / ID da Matriz</label>
                 <select
-                  className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-600 outline-none font-bold text-slate-700 appearance-none cursor-pointer bg-slate-50"
+                  className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-600 outline-none font-bold text-slate-700 appearance-none cursor-pointer bg-white"
                   value={singleSowId}
                   onChange={e => {
                     const selectedId = e.target.value;
@@ -401,11 +438,12 @@ const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, ini
                       if (existingSow) {
                         setBatchBreed(existingSow.breed);
                         setBatchCategory(existingSow.category);
+                        setBatchParity(existingSow.category === 'Nulípara' ? 1 : (existingSow.parity || 2));
                       }
                     }
                   }}
                 >
-                  <option value="">Selecione uma Matriz cadastrada...</option>
+                  <option value="">Selecione...</option>
                   {currentProducer?.sows
                     .filter(s => !sows.some(added => added.id === s.id))
                     .map(s => (
@@ -415,9 +453,36 @@ const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, ini
               </div>
             )}
             <div className="space-y-2">
+              <label className="text-[10px] text-slate-400 font-black uppercase tracking-widest ml-1">Categoria / Ordem</label>
+              <div className="flex gap-2">
+                <select
+                  className="w-full px-4 py-3 rounded-xl border border-slate-200 font-bold text-slate-700 focus:ring-2 focus:ring-blue-600 outline-none appearance-none cursor-pointer bg-white"
+                  value={batchCategory}
+                  onChange={e => {
+                    const cat = e.target.value as any;
+                    setBatchCategory(cat);
+                    setBatchParity(cat === 'Nulípara' ? 1 : 2);
+                  }}
+                >
+                  {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                </select>
+                {batchCategory !== 'Nulípara' && (
+                  <input
+                    type="number"
+                    min="2"
+                    max="10"
+                    placeholder="P"
+                    className="w-16 px-2 py-3 rounded-xl border border-slate-200 font-bold text-slate-700 focus:ring-2 focus:ring-blue-600 outline-none bg-white"
+                    value={batchParity}
+                    onChange={e => setBatchParity(parseInt(e.target.value) || 2)}
+                  />
+                )}
+              </div>
+            </div>
+            <div className="space-y-2">
               <label className="text-[10px] text-slate-400 font-black uppercase tracking-widest ml-1">Raça Porca</label>
               <select
-                className="w-full px-4 py-3 rounded-xl border border-slate-200 font-bold text-slate-700 focus:ring-2 focus:ring-blue-600 outline-none appearance-none cursor-pointer"
+                className="w-full px-4 py-3 rounded-xl border border-slate-200 font-bold text-slate-700 focus:ring-2 focus:ring-blue-600 outline-none appearance-none cursor-pointer bg-white"
                 value={batchBreed}
                 onChange={e => setBatchBreed(e.target.value)}
               >
@@ -425,27 +490,15 @@ const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, ini
               </select>
             </div>
             <div className="space-y-2">
-              <label className="text-[10px] text-slate-400 font-black uppercase tracking-widest ml-1">Categoria</label>
+              <label className="text-[10px] text-slate-400 font-black uppercase tracking-widest ml-1">Raça Macho</label>
               <select
-                className="w-full px-4 py-3 rounded-xl border border-slate-200 font-bold text-slate-700 focus:ring-2 focus:ring-blue-600 outline-none appearance-none cursor-pointer"
-                value={batchCategory}
-                onChange={e => setBatchCategory(e.target.value as 'Nulípara' | 'Primípara' | 'Multípara')}
+                className="w-full px-4 py-3 rounded-xl border border-slate-200 font-bold text-slate-700 focus:ring-2 focus:ring-blue-600 outline-none appearance-none cursor-pointer bg-white"
+                value={batchBoarBreed}
+                onChange={e => setBatchBoarBreed(e.target.value)}
               >
-                {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                {settings.boarBreeds.map(b => <option key={b} value={b}>{b}</option>)}
               </select>
             </div>
-            {batchCount <= 1 && (
-              <div className="space-y-2">
-                <label className="text-[10px] text-slate-400 font-black uppercase tracking-widest ml-1">Raça Macho</label>
-                <select
-                  className="w-full px-4 py-3 rounded-xl border border-slate-200 font-bold text-slate-700 focus:ring-2 focus:ring-blue-600 outline-none appearance-none cursor-pointer"
-                  value={batchBoarBreed}
-                  onChange={e => setBatchBoarBreed(e.target.value)}
-                >
-                  {settings.boarBreeds.map(b => <option key={b} value={b}>{b}</option>)}
-                </select>
-              </div>
-            )}
             <div className="flex items-end">
               <button
                 type="button"
@@ -464,8 +517,8 @@ const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, ini
               <tr className="bg-slate-50 border-b border-slate-100 text-[10px] font-black text-slate-400 uppercase tracking-[0.15em]">
                 <th className="py-5 px-8">Brinco / ID</th>
                 <th className="py-5 px-8">Raça Porca</th>
-                <th className="py-5 px-8">Ordem Parto</th>
                 <th className="py-5 px-8">Categoria</th>
+                <th className="py-5 px-8">Ordem Parto</th>
                 <th className="py-5 px-8">Raça Macho</th>
                 <th className="py-5 px-8 text-right">Ação</th>
               </tr>
@@ -481,27 +534,12 @@ const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, ini
                     className="group hover:bg-slate-50/50 transition-colors"
                   >
                     <td className="py-4 px-8">
-                      <select
-                        className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-600 outline-none font-bold text-slate-700 appearance-none cursor-pointer bg-slate-50"
-                        value={sow.id}
-                        onChange={e => {
-                          const newId = e.target.value;
-                          updateSowId(idx, newId);
-                          if (currentProducer) {
-                            const existing = currentProducer.sows.find(s => s.id === newId);
-                            if (existing) {
-                              const updated = [...sows];
-                              updated[idx] = { ...updated[idx], id: newId, breed: existing.breed, category: existing.category };
-                              setSows(updated);
-                            }
-                          }
-                        }}
-                      >
-                        <option value="">Selecione...</option>
-                        {currentProducer?.sows.map(s => (
-                          <option key={s.id} value={s.id}>#{s.id} - {s.breed}</option>
-                        ))}
-                      </select>
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center text-blue-600 font-black">
+                          <PiggyBank size={18} />
+                        </div>
+                        <span className="font-black text-slate-800 text-lg">#{sow.id}</span>
+                      </div>
                     </td>
                     <td className="py-4 px-8">
                       <select
@@ -517,30 +555,45 @@ const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, ini
                       </select>
                     </td>
                     <td className="py-4 px-8">
-                      <input
-                        type="number"
-                        className="bg-transparent border border-transparent hover:border-slate-200 focus:border-blue-600 focus:bg-white px-3 py-1.5 rounded-lg w-16 font-black text-slate-800 outline-none transition-all"
-                        value={sow.parity || ''}
-                        onChange={e => {
-                          const updated = [...sows];
-                          updated[idx].parity = parseInt(e.target.value) || 0;
-                          setSows(updated);
-                        }}
-                        placeholder="0"
-                      />
-                    </td>
-                    <td className="py-4 px-8">
                       <select
                         className="bg-transparent border-none text-[10px] font-black uppercase focus:ring-0 cursor-pointer text-blue-600"
                         value={sow.category}
                         onChange={e => {
+                          const newCat = e.target.value as 'Nulípara' | 'Multípara';
                           const updated = [...sows];
-                          updated[idx].category = e.target.value as 'Nulípara' | 'Multípara';
+                          updated[idx].category = newCat;
+                          // Regra: Nulípara é sempre 1º parto. Multípara deve ser >= 2.
+                          if (newCat === 'Nulípara') {
+                            updated[idx].parity = 1;
+                          } else if ((updated[idx].parity || 0) <= 1) {
+                            updated[idx].parity = 2;
+                          }
                           setSows(updated);
                         }}
                       >
                         {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
                       </select>
+                    </td>
+                    <td className="py-4 px-8">
+                      <input
+                        type="number"
+                        min={sow.category === 'Nulípara' ? 1 : 2}
+                        max={10}
+                        readOnly={sow.category === 'Nulípara'}
+                        className={`bg-transparent border border-transparent hover:border-slate-200 focus:border-blue-600 focus:bg-white px-3 py-1.5 rounded-lg w-16 font-black text-slate-800 outline-none transition-all ${sow.category === 'Nulípara' ? 'opacity-50' : ''}`}
+                        value={sow.parity || (sow.category === 'Nulípara' ? 1 : 2)}
+                        onChange={e => {
+                          const val = parseInt(e.target.value);
+                          const updated = [...sows];
+                          // Limitar entre 2 e 10 para multíparas
+                          if (sow.category === 'Multípara') {
+                            updated[idx].parity = Math.max(2, Math.min(10, val || 2));
+                          } else {
+                            updated[idx].parity = 1;
+                          }
+                          setSows(updated);
+                        }}
+                      />
                     </td>
                     <td className="py-4 px-8">
                       <select

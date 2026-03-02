@@ -126,8 +126,8 @@ const ScheduleTable: React.FC<Props> = ({ cycles, onEdit }) => {
       animate={{ opacity: 1, y: 0 }}
       className="bg-white rounded-[2.5rem] shadow-sm border border-slate-100 overflow-hidden"
     >
-      <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse">
+      <div className="overflow-x-auto optimize-gpu">
+        <table className="w-full text-left border-collapse content-visibility-auto">
           <thead>
             <tr className="bg-slate-50/50 border-b border-slate-100">
               <th className="py-5 px-8 text-[10px] font-black text-slate-400 uppercase tracking-[0.15em]">Registro / Responsável</th>
@@ -168,7 +168,11 @@ const ScheduleTable: React.FC<Props> = ({ cycles, onEdit }) => {
                       <td className="py-5 px-8">
                         <div className="flex flex-col">
                           <span className="text-sm font-black text-slate-700">{cycle.sows.length} Matrizes</span>
-                          <span className="text-[10px] text-blue-600 font-black uppercase tracking-widest">{cycle.sows[0]?.breed || 'Diversas'}</span>
+                          <span className="text-[10px] text-blue-600 font-black uppercase tracking-widest">
+                            {cycle.sows[0]?.breed || 'Diversas'}
+                            <span className="text-slate-300 mx-1">/</span>
+                            <span className="text-blue-400">{cycle.sows[0]?.boarBreed || 'SÊMEN N/A'}</span>
+                          </span>
                         </div>
                       </td>
                       <td className="py-5 px-8">

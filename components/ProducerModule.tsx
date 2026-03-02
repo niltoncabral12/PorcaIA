@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { AppState, Producer, SowData, ReproductiveCycle } from '../types';
 import { getCyclesByProducer } from '../services/storage';
-import CycleForm from './CycleForm';
+const CycleForm = React.lazy(() => import('./CycleForm'));
 import {
   Users,
   Plus,
@@ -34,6 +34,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { differenceInDays, addDays, parseISO, isAfter, isBefore } from 'date-fns';
 import { formatDate } from '../utils/dateHelpers';
 import { generateSowReport } from '../services/pdfService';
+import { ILHAS_CABO_VERDE, CABO_VERDE_GEOGRAPHY } from '../utils/geoData';
 
 const getMetricColor = (val: number, good: number, warn: number) => {
   if (val === 0) return 'text-slate-400';
@@ -81,6 +82,9 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
   const [isAddingCycle, setIsAddingCycle] = useState(false);
   const [preSelectedSows, setPreSelectedSows] = useState<SowData[]>([]);
   const [selectedSowForDetails, setSelectedSowForDetails] = useState<SowData | null>(null);
+  const [editingProducer, setEditingProducer] = useState<Producer | null>(null);
+  const [editingSow, setEditingSow] = useState<SowData | null>(null);
+  const [editingBoar, setEditingBoar] = useState<any | null>(null);
 
   useEffect(() => {
     if (initialIsAdding) {
@@ -131,7 +135,7 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
     breed: state.settings.sowBreeds[0] || '',
     category: 'Nulípara',
     boarBreed: state.settings.boarBreeds[0] || '',
-    parity: 0
+    parity: 1
   });
 
   const [newBoar, setNewBoar] = useState({
@@ -143,28 +147,40 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
 
   const handleAddProducer = () => {
     if (!newProducer.name?.trim()) return;
-    const producer: Producer = {
-      id: `PROD-${Date.now().toString().slice(-6)}`,
-      name: newProducer.name,
-      farmName: newProducer.farmName,
-      contact: newProducer.contact || '',
-      email: newProducer.email,
-      location: newProducer.location || '',
-      island: newProducer.island,
-      municipality: newProducer.municipality,
-      coordinates: newProducer.coordinates,
-      productionSystem: (newProducer.productionSystem as 'Intensivo' | 'Semi-intensivo' | 'Extensivo') || 'Intensivo',
-      installedCapacity: newProducer.installedCapacity,
-      technicalNotes: newProducer.technicalNotes,
-      registrationPhase: 'Inscrição',
-      technicianName: technicianName || 'Técnico Externo',
-      sows: [],
-      boars: []
-    };
-    onUpdateState({
-      producers: [...state.producers, producer],
-      activeProducerId: state.activeProducerId || producer.id
-    });
+
+    if (editingProducer) {
+      // Editar produtor existente
+      const updatedProducers = state.producers.map(p =>
+        p.id === editingProducer.id ? { ...p, ...newProducer } : p
+      );
+      onUpdateState({ producers: updatedProducers });
+      setEditingProducer(null);
+    } else {
+      // Criar novo produtor
+      const producer: Producer = {
+        id: `PROD-${Date.now().toString().slice(-6)}`,
+        name: newProducer.name,
+        farmName: newProducer.farmName,
+        contact: newProducer.contact || '',
+        email: newProducer.email,
+        location: newProducer.location || '',
+        island: newProducer.island,
+        municipality: newProducer.municipality,
+        coordinates: newProducer.coordinates,
+        productionSystem: (newProducer.productionSystem as 'Intensivo' | 'Semi-intensivo' | 'Extensivo') || 'Intensivo',
+        installedCapacity: newProducer.installedCapacity,
+        technicalNotes: newProducer.technicalNotes,
+        registrationPhase: 'Inscrição',
+        technicianName: technicianName || 'Técnico Externo',
+        sows: [],
+        boars: []
+      };
+      onUpdateState({
+        producers: [...state.producers, producer],
+        activeProducerId: state.activeProducerId || producer.id
+      });
+    }
+
     setIsAddingProducer(false);
     setNewProducer({
       name: '',
@@ -181,48 +197,100 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
     });
   };
 
+  const handleEditProducer = (producer: Producer) => {
+    setEditingProducer(producer);
+    setNewProducer({
+      name: producer.name,
+      farmName: producer.farmName || '',
+      contact: producer.contact,
+      email: producer.email || '',
+      location: producer.location,
+      coordinates: producer.coordinates || '',
+      productionSystem: producer.productionSystem,
+      installedCapacity: producer.installedCapacity,
+      technicalNotes: producer.technicalNotes || '',
+      island: producer.island || '',
+      municipality: producer.municipality || ''
+    });
+    setIsAddingProducer(true);
+  };
+
   const handleDeleteProducer = (id: string) => {
-    if (window.confirm('Tem certeza que deseja excluir este produtor? Todos os dados vinculados serão perdidos.')) {
+    if (window.confirm('Tem certeza que deseja excluir permanentemente este produtor e todos os seus dados? Esta ação não pode ser desfeita.')) {
       onUpdateState({
         producers: state.producers.filter(p => p.id !== id),
+        cycles: state.cycles.filter(c => c.producerId !== id),
         activeProducerId: state.activeProducerId === id ? null : state.activeProducerId
       });
       if (selectedProducerId === id) setSelectedProducerId(null);
     }
   };
 
+  const handleDeleteCycle = (id: string) => {
+    if (window.confirm('Excluir permanentemente este ciclo de produção?')) {
+      onUpdateState({
+        cycles: state.cycles.filter(c => c.id !== id)
+      });
+    }
+  };
+
   const handleAddSowToProducer = (producerId: string, startCycle: boolean = false) => {
     if (!newSow.id?.trim()) return;
 
-    let addedSow: SowData | null = null;
     const producers = state.producers.map(p => {
       if (p.id === producerId) {
-        if (p.sows.some(s => s.id === newSow.id)) {
-          alert('Esta porca já está cadastrada para este produtor.');
-          return p;
+        if (editingSow) {
+          // Editar matriz existente
+          return {
+            ...p,
+            sows: p.sows.map(s => s.id === editingSow.id ? { ...s, ...newSow, id: newSow.id as string } : s)
+          };
+        } else {
+          // Adicionar nova matriz
+          if (p.sows.some(s => s.id === newSow.id)) {
+            alert('Esta porca já está cadastrada para este produtor.');
+            return p;
+          }
+          const addedSow = { ...newSow, earTag: newSow.id, producerId } as SowData;
+          return {
+            ...p,
+            sows: [...p.sows, addedSow]
+          };
         }
-        addedSow = { ...newSow, producerId } as SowData;
-        return {
-          ...p,
-          sows: [...p.sows, addedSow]
-        };
       }
       return p;
     });
 
     onUpdateState({ producers });
+    setEditingSow(null);
     setNewSow({
       id: '',
+      earTag: '',
       breed: state.settings.sowBreeds[0] || '',
       category: 'Nulípara',
       boarBreed: state.settings.boarBreeds[0] || '',
-      parity: 0
+      parity: 1
     });
 
-    if (startCycle && addedSow) {
+    if (startCycle && !editingSow) {
+      const addedSow = (newSow as SowData);
       setPreSelectedSows([addedSow]);
       setIsAddingCycle(true);
     }
+  };
+
+  const handleEditSow = (sow: SowData) => {
+    setEditingSow(sow);
+    setNewSow({
+      id: sow.id,
+      breed: sow.breed,
+      category: sow.category,
+      boarBreed: sow.boarBreed || state.settings.boarBreeds[0],
+      parity: sow.parity || 1
+    });
+    // Rolar para o formulário de cadastro de matrizes
+    const anchor = document.getElementById('sow-form-anchor');
+    if (anchor) anchor.scrollIntoView({ behavior: 'smooth' });
   };
 
   const handleRemoveSowFromProducer = (producerId: string, sowId: string) => {
@@ -246,23 +314,44 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
     const producers = state.producers.map(p => {
       if (p.id === producerId) {
         const currentBoars = p.boars || [];
-        if (currentBoars.some(b => b.id === newBoar.id)) {
-          alert('Este reprodutor já está cadastrado para este produtor.');
-          return p;
+        if (editingBoar) {
+          // Editar reprodutor existente
+          return {
+            ...p,
+            boars: currentBoars.map(b => b.id === editingBoar.id ? { ...b, ...newBoar } : b)
+          };
+        } else {
+          // Adicionar novo reprodutor
+          if (currentBoars.some(b => b.id === newBoar.id)) {
+            alert('Este reprodutor já está cadastrada para este produtor.');
+            return p;
+          }
+          return {
+            ...p,
+            boars: [...currentBoars, { ...newBoar, producerId }]
+          };
         }
-        return {
-          ...p,
-          boars: [...currentBoars, { ...newBoar, producerId }]
-        };
       }
       return p;
     });
 
     onUpdateState({ producers });
+    setEditingBoar(null);
     setNewBoar({
       id: '',
       breed: state.settings.boarBreeds[0] || ''
     });
+  };
+
+  const handleEditBoar = (boar: any) => {
+    setEditingBoar(boar);
+    setNewBoar({
+      id: boar.id,
+      breed: boar.breed
+    });
+    // Rolar para o formulário de cadastro de reprodutores
+    const anchor = document.getElementById('boar-form-anchor');
+    if (anchor) anchor.scrollIntoView({ behavior: 'smooth' });
   };
 
   const handleRemoveBoarFromProducer = (producerId: string, boarId: string) => {
@@ -481,7 +570,7 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
             ))}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 content-visibility-auto optimize-gpu">
             {filteredProducers.map(producer => (
               <motion.button
                 key={producer.id}
@@ -609,7 +698,7 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
                   </div>
                   <div className="flex gap-3">
                     <button
-                      onClick={() => { }}
+                      onClick={() => handleEditProducer(selectedProducer)}
                       className="p-4 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-2xl transition-all border border-slate-100"
                     >
                       <Edit3 size={20} />
@@ -740,7 +829,7 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
                         <div className="pt-8 border-t border-slate-50">
                           <h4 className="text-xl font-black text-slate-800 uppercase tracking-tight italic mb-6">Histórico Reprodutivo</h4>
                           {producerCycles.length > 0 ? (
-                            <div className="space-y-4">
+                            <div className="space-y-4 content-visibility-auto optimize-gpu">
                               {producerCycles.map(cycle => (
                                 <div key={cycle.id} className="p-6 bg-slate-50 rounded-[2rem] border border-slate-100 flex items-center justify-between">
                                   <div className="flex items-center gap-4">
@@ -754,11 +843,27 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
                                       </p>
                                     </div>
                                   </div>
-                                  <div className="flex items-center gap-4">
-                                    <span className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest ${cycle.status === 'completed' ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700'
-                                      }`}>
+                                  <div className="flex items-center gap-2">
+                                    <span className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest ${cycle.status === 'completed' ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700'}`}>
                                       {cycle.status}
                                     </span>
+                                    <button
+                                      onClick={() => {
+                                        setEditingCycle(cycle);
+                                        setIsAddingCycle(true);
+                                      }}
+                                      className="p-2 text-slate-300 hover:text-blue-600 transition-colors"
+                                      title="Editar Ciclo"
+                                    >
+                                      <Edit3 size={18} />
+                                    </button>
+                                    <button
+                                      onClick={() => handleDeleteCycle(cycle.id)}
+                                      className="p-2 text-slate-300 hover:text-rose-600 transition-colors"
+                                      title="Excluir Ciclo"
+                                    >
+                                      <Trash2 size={18} />
+                                    </button>
                                   </div>
                                 </div>
                               ))}
@@ -773,7 +878,7 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
                     ) : producerTab === 'matrizes' ? (
                       <div className="space-y-8">
                         {/* Sow Management */}
-                        <div className="glass-card rounded-[2.5rem] overflow-hidden shadow-lg shadow-slate-200/20 border border-white/60 relative">
+                        <div className="glass-card rounded-[2.5rem] overflow-hidden shadow-lg shadow-slate-200/20 border border-white/60 relative" id="sow-form-anchor">
                           <header className="p-8 border-b border-slate-200/50 flex flex-col md:flex-row md:items-center justify-between bg-white/40 backdrop-blur-md gap-4">
                             <div className="flex items-center gap-4">
                               <div className="w-12 h-12 bg-gradient-to-br from-emerald-400 to-teal-500 rounded-2xl flex items-center justify-center text-white shadow-lg shadow-emerald-500/30">
@@ -795,7 +900,7 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
                           <div className="p-8 bg-slate-50/50 backdrop-blur-sm border-b border-slate-200/50">
                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
                               <div className="space-y-2">
-                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Brinco / ID</label>
+                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">BRINCO (ID)</label>
                                 <input
                                   type="text"
                                   className="w-full px-5 py-3 bg-white border border-slate-200 rounded-xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600"
@@ -819,7 +924,14 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
                                 <select
                                   className="w-full px-5 py-3 bg-white border border-slate-200 rounded-xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600 appearance-none"
                                   value={newSow.category}
-                                  onChange={e => setNewSow({ ...newSow, category: e.target.value as 'Nulípara' | 'Multípara' })}
+                                  onChange={e => {
+                                    const newCat = e.target.value as 'Nulípara' | 'Multípara';
+                                    setNewSow({
+                                      ...newSow,
+                                      category: newCat,
+                                      parity: newCat === 'Nulípara' ? 1 : 2
+                                    });
+                                  }}
                                 >
                                   <option value="Nulípara">Nulípara</option>
                                   <option value="Multípara">Multípara</option>
@@ -827,19 +939,31 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
                               </div>
                               <div className="space-y-2">
                                 <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Ordem Parto</label>
-                                <input
-                                  type="number"
-                                  className="w-full px-5 py-3 bg-white border border-slate-200 rounded-xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600"
-                                  value={newSow.parity}
-                                  onChange={e => setNewSow({ ...newSow, parity: parseInt(e.target.value) || 0 })}
-                                />
+                                {newSow.category === 'Nulípara' ? (
+                                  <input
+                                    type="text"
+                                    className="w-full px-5 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-400 outline-none cursor-not-allowed"
+                                    value="1º Parto"
+                                    readOnly
+                                  />
+                                ) : (
+                                  <select
+                                    className="w-full px-5 py-3 bg-white border border-slate-200 rounded-xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600 appearance-none cursor-pointer"
+                                    value={newSow.parity}
+                                    onChange={e => setNewSow({ ...newSow, parity: parseInt(e.target.value) || 2 })}
+                                  >
+                                    {[2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => (
+                                      <option key={n} value={n}>{n}º Parto</option>
+                                    ))}
+                                  </select>
+                                )}
                               </div>
                               <div className="flex items-end gap-2 md:col-span-2 lg:col-span-1">
                                 <button
                                   onClick={() => handleAddSowToProducer(selectedProducer.id)}
                                   className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-black py-3.5 rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20"
                                 >
-                                  <Plus size={20} /> Cadastrar
+                                  <Plus size={20} /> {editingSow ? 'Salvar Alterações' : 'Cadastrar'}
                                 </button>
                                 <button
                                   onClick={() => handleAddSowToProducer(selectedProducer.id, true)}
@@ -852,11 +976,11 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
                             </div>
                           </div>
 
-                          <div className="overflow-x-auto bg-white/30 backdrop-blur-md">
+                          <div className="overflow-x-auto bg-white/30 backdrop-blur-md content-visibility-auto optimize-gpu">
                             <table className="w-full text-left">
                               <thead>
                                 <tr className="bg-slate-100/50 backdrop-blur-md text-[11px] font-black text-slate-500 uppercase tracking-[0.2em] border-y border-slate-200/50">
-                                  <th className="py-6 px-10">Matriz (Brinco)</th>
+                                  <th className="py-6 px-10">BRINCO</th>
                                   <th className="py-6 px-10">Raça & Categoria</th>
                                   <th className="py-6 px-10">Status Biológico</th>
                                   <th className="py-6 px-10 text-right">Ações</th>
@@ -877,7 +1001,7 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
                                             <PiggyBank size={24} />
                                           </div>
                                           <div className="flex flex-col items-start translate-y-[-1px]">
-                                            <span className="text-xl tracking-tighter leading-none mb-1 text-slate-800 group-hover/btn:text-blue-700">#{sow.id}</span>
+                                            <span className="text-xl tracking-tighter leading-none mb-1 text-slate-800 group-hover/btn:text-blue-700">{sow.id}</span>
                                             <span className="text-[10px] uppercase font-bold text-slate-400 tracking-widest whitespace-nowrap group-hover/btn:text-blue-500">Dossiê Técnico <ArrowRight size={10} className="inline ml-1 opacity-0 group-hover/btn:opacity-100 group-hover/btn:translate-x-1 transition-all" /></span>
                                           </div>
                                         </button>
@@ -913,6 +1037,13 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
                                           <RefreshCcw size={18} />
                                         </button>
                                         <button
+                                          onClick={() => handleEditSow(sow)}
+                                          className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-300 hover:bg-blue-50 hover:text-blue-600 transition-all"
+                                          title="Editar"
+                                        >
+                                          <Edit3 size={18} />
+                                        </button>
+                                        <button
                                           onClick={() => handleRemoveSowFromProducer(selectedProducer.id, sow.id)}
                                           className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-300 hover:bg-rose-50 hover:text-rose-600 transition-all"
                                           title="Remover"
@@ -931,7 +1062,7 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
                     ) : producerTab === 'reprodutores' ? (
                       <div className="space-y-8">
                         {/* Boar Management */}
-                        <div className="bg-slate-50/50 rounded-[2rem] border border-slate-100 overflow-hidden">
+                        <div className="bg-slate-50/50 rounded-[2rem] border border-slate-100 overflow-hidden" id="boar-form-anchor">
                           <header className="p-8 border-b border-slate-100 flex items-center justify-between bg-white">
                             <div className="flex items-center gap-4">
                               <div className="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center text-blue-600">
@@ -968,7 +1099,7 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
                                   onClick={() => handleAddBoarToProducer(selectedProducer.id)}
                                   className="w-full bg-blue-600 hover:bg-blue-700 text-white font-black py-3.5 rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-blue-500/20"
                                 >
-                                  <Plus size={20} /> Cadastrar
+                                  <Plus size={20} /> {editingBoar ? 'Salvar Alterações' : 'Cadastrar'}
                                 </button>
                               </div>
                             </div>
@@ -994,8 +1125,16 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
                                     </td>
                                     <td className="py-6 px-10 text-right">
                                       <button
+                                        onClick={() => handleEditBoar(boar)}
+                                        className="p-2 text-slate-300 hover:text-blue-600 transition-colors"
+                                        title="Editar"
+                                      >
+                                        <Edit3 size={18} />
+                                      </button>
+                                      <button
                                         onClick={() => handleRemoveBoarFromProducer(selectedProducer.id, boar.id)}
                                         className="p-2 text-slate-300 hover:text-rose-600 transition-colors"
+                                        title="Remover"
                                       >
                                         <Trash2 size={18} />
                                       </button>
@@ -1129,11 +1268,17 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
               <header className="p-8 bg-[#0f172a] text-white flex justify-between items-center">
                 <div className="flex items-center gap-4">
                   <div className="w-12 h-12 bg-blue-500/20 rounded-2xl flex items-center justify-center">
-                    <Plus className="text-blue-400" size={24} />
+                    {editingProducer ? <Edit3 className="text-blue-400" size={24} /> : <Plus className="text-blue-400" size={24} />}
                   </div>
-                  <h3 className="text-xl font-black tracking-tight italic uppercase">Novo Produtor</h3>
+                  <h3 className="text-xl font-black tracking-tight italic uppercase">{editingProducer ? 'Editar Produtor' : 'Novo Produtor'}</h3>
                 </div>
-                <button onClick={() => setIsAddingProducer(false)} className="text-white/40 hover:text-white transition-colors">
+                <button
+                  onClick={() => {
+                    setIsAddingProducer(false);
+                    setEditingProducer(null);
+                  }}
+                  className="text-white/40 hover:text-white transition-colors"
+                >
                   <X size={24} />
                 </button>
               </header>
@@ -1182,23 +1327,30 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
                   </div>
                   <div className="space-y-2">
                     <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Ilha</label>
-                    <input
-                      type="text"
-                      className="w-full px-6 py-4 bg-slate-50 border border-slate-100 rounded-2xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600"
-                      placeholder="Ex: Santiago"
-                      value={newProducer.island}
-                      onChange={e => setNewProducer({ ...newProducer, island: e.target.value })}
-                    />
+                    <select
+                      className="w-full px-6 py-4 bg-slate-50 border border-slate-100 rounded-2xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600 appearance-none cursor-pointer"
+                      value={newProducer.island || ''}
+                      onChange={e => setNewProducer({ ...newProducer, island: e.target.value, municipality: '' })}
+                    >
+                      <option value="">Selecione a Ilha...</option>
+                      {ILHAS_CABO_VERDE.map(ilha => (
+                        <option key={ilha} value={ilha}>{ilha}</option>
+                      ))}
+                    </select>
                   </div>
                   <div className="space-y-2">
                     <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Município</label>
-                    <input
-                      type="text"
-                      className="w-full px-6 py-4 bg-slate-50 border border-slate-100 rounded-2xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600"
-                      placeholder="Ex: Praia"
-                      value={newProducer.municipality}
+                    <select
+                      className="w-full px-6 py-4 bg-slate-50 border border-slate-100 rounded-2xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600 appearance-none cursor-pointer disabled:opacity-50"
+                      value={newProducer.municipality || ''}
                       onChange={e => setNewProducer({ ...newProducer, municipality: e.target.value })}
-                    />
+                      disabled={!newProducer.island}
+                    >
+                      <option value="">{newProducer.island ? 'Selecione o Município...' : 'Selecione a Ilha primeiro'}</option>
+                      {newProducer.island && CABO_VERDE_GEOGRAPHY[newProducer.island]?.map(mun => (
+                        <option key={mun} value={mun}>{mun}</option>
+                      ))}
+                    </select>
                   </div>
                   <div className="space-y-2 md:col-span-2">
                     <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Localização Detalhada / Endereço *</label>
@@ -1255,7 +1407,10 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
 
               <footer className="p-8 bg-slate-50 border-t border-slate-100 flex gap-4">
                 <button
-                  onClick={() => setIsAddingProducer(false)}
+                  onClick={() => {
+                    setIsAddingProducer(false);
+                    setEditingProducer(null);
+                  }}
                   className="flex-1 py-4 font-black uppercase tracking-widest text-xs text-slate-400 hover:text-slate-600 transition-colors"
                 >
                   Cancelar
@@ -1274,61 +1429,63 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
       </AnimatePresence>
 
       <AnimatePresence>
-        {isAddingCycle && selectedProducer && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-slate-900/60 backdrop-blur-md z-[60] flex items-center justify-center p-4 overflow-y-auto"
-          >
+        <React.Suspense fallback={<div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[100] flex items-center justify-center"><div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div></div>}>
+          {isAddingCycle && selectedProducer && (
             <motion.div
-              initial={{ scale: 0.9, y: 20 }}
-              animate={{ scale: 1, y: 0 }}
-              className="bg-white rounded-[3rem] w-full max-w-4xl shadow-2xl my-8 overflow-hidden"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 bg-slate-900/60 backdrop-blur-md z-[60] flex items-center justify-center p-4 overflow-y-auto"
             >
-              <div className="p-8 max-h-[90vh] overflow-y-auto custom-scrollbar">
-                <CycleForm
-                  onSave={(cycle) => {
-                    onSaveCycle(cycle);
-                    setIsAddingCycle(false);
-                    setEditingCycle(null);
-                    setPreSelectedSows([]);
-                  }}
-                  onCancel={() => {
-                    setIsAddingCycle(false);
-                    setEditingCycle(null);
-                    setPreSelectedSows([]);
-                  }}
-                  property={{
-                    ownerName: selectedProducer.name,
-                    contact: selectedProducer.contact,
-                    location: selectedProducer.location
-                  }}
-                  initialData={editingCycle || (preSelectedSows.length > 0 ? {
-                    id: `CYC-${Date.now()}`,
-                    producerId: selectedProducer.id,
-                    startDate: new Date().toISOString().split('T')[0],
-                    hormoneType: state.settings.availableHormones[0] || '',
-                    inseminationType: 'IA Cervical',
-                    sows: preSelectedSows,
-                    inseminationDate: '',
-                    dueDate: '',
-                    property: {
+              <motion.div
+                initial={{ scale: 0.9, y: 20 }}
+                animate={{ scale: 1, y: 0 }}
+                className="bg-white rounded-[3rem] w-full max-w-4xl shadow-2xl my-8 overflow-hidden"
+              >
+                <div className="p-8 max-h-[90vh] overflow-y-auto custom-scrollbar optimize-gpu">
+                  <CycleForm
+                    onSave={(cycle) => {
+                      onSaveCycle(cycle);
+                      setIsAddingCycle(false);
+                      setEditingCycle(null);
+                      setPreSelectedSows([]);
+                    }}
+                    onCancel={() => {
+                      setIsAddingCycle(false);
+                      setEditingCycle(null);
+                      setPreSelectedSows([]);
+                    }}
+                    property={{
                       ownerName: selectedProducer.name,
                       contact: selectedProducer.contact,
                       location: selectedProducer.location
-                    },
-                    status: 'active'
-                  } : undefined)}
-                  producers={state.producers}
-                  existingCycles={state.cycles}
-                  producerId={selectedProducer.id}
-                  settings={state.settings}
-                />
-              </div>
+                    }}
+                    initialData={editingCycle || (preSelectedSows.length > 0 ? {
+                      id: `CYC-${Date.now()}`,
+                      producerId: selectedProducer.id,
+                      startDate: new Date().toISOString().split('T')[0],
+                      hormoneType: state.settings.availableHormones[0] || '',
+                      inseminationType: 'IA Cervical',
+                      sows: preSelectedSows,
+                      inseminationDate: '',
+                      dueDate: '',
+                      property: {
+                        ownerName: selectedProducer.name,
+                        contact: selectedProducer.contact,
+                        location: selectedProducer.location
+                      },
+                      status: 'active'
+                    } : undefined)}
+                    producers={state.producers}
+                    existingCycles={state.cycles}
+                    producerId={selectedProducer.id}
+                    settings={state.settings}
+                  />
+                </div>
+              </motion.div>
             </motion.div>
-          </motion.div>
-        )}
+          )}
+        </React.Suspense>
       </AnimatePresence>
 
       <AnimatePresence>
@@ -1491,7 +1648,7 @@ const SowPerformanceCard = ({ sow, onClose, settings, onStartCycle, cycles }: { 
                   {sow.category}
                 </span>
               </div>
-              <p className="text-blue-200 mt-2 text-xl font-bold tracking-tight">MATRIZ <span className="text-white">#{sow.id}</span></p>
+              <p className="text-blue-200 mt-2 text-xl font-bold tracking-tight">BRINCO <span className="text-white">#{sow.id}</span></p>
               <p className="text-white/60 font-bold mt-1 uppercase tracking-widest text-[10px]">{sow.breed} • Ordem de Parto: {sow.parity || 0} • Estágio: {sow.status || 'Vazia'}</p>
               <div className="mt-3 flex items-center gap-2">
                 <span className="px-3 py-1.5 bg-cyan-900/40 border border-cyan-400/20 rounded-xl text-xs font-black text-cyan-200">
@@ -1518,6 +1675,23 @@ const SowPerformanceCard = ({ sow, onClose, settings, onStartCycle, cycles }: { 
       </header>
 
       <div className="p-8 overflow-y-auto space-y-8 custom-scrollbar bg-slate-50/50">
+
+        {/* TABELA: MATRIZES - AGORA NO TOPO */}
+        <section className="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm">
+          <h4 className="text-[10px] font-black text-blue-500 uppercase tracking-widest mb-4 flex items-center gap-2">
+            <PiggyBank size={14} /> Dados Vitais da Matriz
+          </h4>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <DadoItem label="BRINCO / ID" value={sow.id} />
+            <DadoItem label="Raça" value={sow.breed} />
+            <DadoItem label="Categoria" value={sow.category} />
+            <DadoItem label="Nascimento" value={sow.birthDate ? formatDate(sow.birthDate) : '---'} />
+            <DadoItem label="Status Atual" value={sow.status || 'Vazia'} />
+            <DadoItem label="Data Últ. Parto" value={sow.lastFarrowingDate ? formatDate(sow.lastFarrowingDate) : '---'} />
+            <DadoItem label="Data Últ. Desmame" value={sow.lastWeaningDate ? formatDate(sow.lastWeaningDate) : '---'} />
+            <DadoItem label="Data Últ. Cio" value={sow.lastHeatDate ? formatDate(sow.lastHeatDate) : '---'} />
+          </div>
+        </section>
 
         {/* PAINEL INTELIGENTE DA MATRIZ */}
         <section className="bg-gradient-to-br from-blue-900 to-slate-900 rounded-[2.5rem] p-8 shadow-xl relative overflow-hidden text-white border border-blue-800">
@@ -1578,27 +1752,10 @@ const SowPerformanceCard = ({ sow, onClose, settings, onStartCycle, cycles }: { 
           </div>
         </section>
 
-        {/* TABELA: MATRIZES */}
-        <section className="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm">
-          <h4 className="text-[10px] font-black text-blue-500 uppercase tracking-widest mb-4 flex items-center gap-2">
-            <PiggyBank size={14} /> 1. Tabela Base: Matrizes (Dados Vitais)
-          </h4>
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-            <DadoItem label="Brinco / ID da Matriz" value={sow.id} />
-            <DadoItem label="Raça" value={sow.breed} />
-            <DadoItem label="Categoria" value={sow.category} />
-            <DadoItem label="Nascimento" value={sow.birthDate ? formatDate(sow.birthDate) : '---'} />
-            <DadoItem label="Status Atual" value={sow.status || 'Vazia'} />
-            <DadoItem label="Data Últ. Parto" value={sow.lastFarrowingDate ? formatDate(sow.lastFarrowingDate) : '---'} />
-            <DadoItem label="Data Últ. Desmame" value={sow.lastWeaningDate ? formatDate(sow.lastWeaningDate) : '---'} />
-            <DadoItem label="Data Últ. Cio" value={sow.lastHeatDate ? formatDate(sow.lastHeatDate) : '---'} />
-          </div>
-        </section>
-
         {/* TABELA: CICLOS REPRODUTIVOS */}
         <section className="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm">
           <h4 className="text-[10px] font-black text-violet-500 uppercase tracking-widest mb-4 flex items-center gap-2">
-            <CalendarDays size={14} /> 2. Tabela: Ciclos Reprodutivos
+            <CalendarDays size={14} /> Ciclos Reprodutivos
           </h4>
           <div className="overflow-x-auto">
             <table className="w-full text-left whitespace-nowrap">
@@ -1637,7 +1794,7 @@ const SowPerformanceCard = ({ sow, onClose, settings, onStartCycle, cycles }: { 
         {/* TABELA: LEITÕES (LEITEGADAS) */}
         <section className="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm">
           <h4 className="text-[10px] font-black text-emerald-500 uppercase tracking-widest mb-4 flex items-center gap-2">
-            <Baby size={14} /> 3. Tabela: Leitões (Leitegadas)
+            <Baby size={14} /> Leitões (Leitegadas)
           </h4>
           <div className="overflow-x-auto">
             <table className="w-full text-left whitespace-nowrap">

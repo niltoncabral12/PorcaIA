@@ -160,7 +160,7 @@ const CycleList: React.FC<Props> = ({ cycles, onDelete, onEdit, onUpdate, title,
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4">
+      <div className="grid grid-cols-1 gap-4 content-visibility-auto optimize-gpu">
         <AnimatePresence mode="popLayout">
           {filteredCycles.map((cycle, index) => (
             <motion.div
@@ -227,7 +227,7 @@ const CycleList: React.FC<Props> = ({ cycles, onDelete, onEdit, onUpdate, title,
                 </div>
               </header>
 
-              <div className="flex-1 overflow-y-auto p-8 md:p-12">
+              <div className="flex-1 overflow-y-auto p-8 md:p-12 optimize-gpu">
                 <AnimatePresence mode="wait">
                   <motion.div
                     key={activeTab}

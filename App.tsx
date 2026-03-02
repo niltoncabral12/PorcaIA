@@ -24,15 +24,16 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { ReproductiveCycle, AppState, AppSettings } from './types';
 import { loadState, saveState, getCyclesByProducer } from './services/storage';
 import { loadStateFromSupabase, saveStateToSupabase } from './services/supabaseStorage';
-import CycleList from './components/CycleList';
-import ScheduleTable from './components/ScheduleTable';
-import SettingsManager from './components/SettingsManager';
-import SmartInsights from './components/SmartInsights';
-import StatsDashboard from './components/StatsDashboard';
-import WeatherWidget from './components/WeatherWidget';
-import PigletModule from './components/PigletModule';
-import AdvancedIndicators from './components/AdvancedIndicators';
-import ProducerModule from './components/ProducerModule';
+// Módulos principais com Code Splitting para melhor performance móvel
+const CycleList = React.lazy(() => import('./components/CycleList'));
+const ScheduleTable = React.lazy(() => import('./components/ScheduleTable'));
+const SettingsManager = React.lazy(() => import('./components/SettingsManager'));
+const SmartInsights = React.lazy(() => import('./components/SmartInsights'));
+const StatsDashboard = React.lazy(() => import('./components/StatsDashboard'));
+const WeatherWidget = React.lazy(() => import('./components/WeatherWidget'));
+const PigletModule = React.lazy(() => import('./components/PigletModule'));
+const AdvancedIndicators = React.lazy(() => import('./components/AdvancedIndicators'));
+const ProducerModule = React.lazy(() => import('./components/ProducerModule'));
 import { useProducerData } from './hooks/useProducerData';
 import { useAuth } from './context/AuthContext';
 import AuthScreen from './components/Auth/AuthScreen';
@@ -414,148 +415,155 @@ const App: React.FC = () => {
             exit={{ opacity: 0, y: -10 }}
             transition={{ duration: 0.2 }}
           >
-            {activeTab === 'dashboard' && (
-              <div className="space-y-8">
-                {isNoProducers ? (
-                  <div className="flex flex-col items-center justify-center p-20 bg-white rounded-[3rem] border border-dashed border-slate-200 text-center shadow-sm">
-                    <div className="w-24 h-24 bg-blue-50 rounded-full flex items-center justify-center text-blue-600 mb-6">
-                      <Users size={48} />
-                    </div>
-                    <h3 className="text-2xl font-black text-slate-800 tracking-tight italic uppercase">Bem-vindo ao Progene</h3>
-                    <p className="text-slate-500 font-medium mt-2 max-w-md">Para começar a utilizar o sistema, você deve primeiro cadastrar um produtor.</p>
-                    <button
-                      onClick={() => setActiveTab('producers')}
-                      className="mt-8 bg-blue-600 hover:bg-blue-700 text-white px-8 py-4 rounded-2xl flex items-center gap-2 transition-all shadow-lg shadow-blue-500/20 font-black uppercase tracking-widest text-xs"
-                    >
-                      Ir para Cadastro de Produtores <ArrowRight size={18} />
-                    </button>
-                  </div>
-                ) : (
-                  <>
-                    <header className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-4">
-                      <div className="space-y-2">
-                        <h2 className="text-4xl font-black text-slate-800 tracking-tighter italic uppercase">
-                          {isNoProducerActive ? 'Dashboard Geral' : 'Dashboard Técnico'}
-                        </h2>
-                        <div className="flex items-center gap-3">
-                          <p className="text-slate-500 font-bold text-sm">
-                            {isNoProducerActive
-                              ? 'Análise consolidada de todo o plantel Progene'
-                              : `Gestão individual: ${state.producers.find(p => p.id === state.activeProducerId)?.name}`}
-                          </p>
-                          <span className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-pulse" />
-                        </div>
-                      </div>
-
-                      {isNoProducerActive && (
-                        <div className="flex items-center gap-2">
-                          <button
-                            onClick={() => setActiveTab('producers')}
-                            className="flex items-center gap-2.5 px-6 py-3.5 bg-white border-2 border-slate-100 text-slate-700 rounded-3xl font-black text-xs uppercase tracking-widest hover:border-blue-600 hover:text-blue-600 transition-all shadow-sm"
-                          >
-                            <Users size={18} /> Selecionar Produtor
-                          </button>
-                        </div>
-                      )}
-                    </header>
-
-                    <StatsDashboard
-                      state={state}
-                      onSelectProducer={(id) => setState(prev => ({ ...prev, activeProducerId: id }))}
-                    />
-
-                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                      <div className="lg:col-span-2 space-y-8">
-                        <CycleList
-                          cycles={filteredCycles.slice(0, 5)}
-                          onDelete={handleDeleteCycle}
-                          onEdit={handleEditCycle}
-                          onUpdate={handleUpdateCycleInState}
-                          title={isNoProducerActive ? "Atividades Recentes (Geral)" : `Atividades de ${activeProducer?.name}`}
-                          settings={state.settings}
-                        />
-                      </div>
-                      <div className="space-y-8">
-                        <SmartInsights state={state} />
-                        <WeatherWidget location={state.property.location} />
-                      </div>
-                    </div>
-                  </>
-                )}
+            <React.Suspense fallback={
+              <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
+                <div className="w-12 h-12 border-4 border-blue-600/20 border-t-blue-600 rounded-full animate-spin" />
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest animate-pulse">Carregando Módulo...</p>
               </div>
-            )}
+            }>
+              {activeTab === 'dashboard' && (
+                <div className="space-y-8">
+                  {isNoProducers ? (
+                    <div className="flex flex-col items-center justify-center p-20 bg-white rounded-[3rem] border border-dashed border-slate-200 text-center shadow-sm">
+                      <div className="w-24 h-24 bg-blue-50 rounded-full flex items-center justify-center text-blue-600 mb-6">
+                        <Users size={48} />
+                      </div>
+                      <h3 className="text-2xl font-black text-slate-800 tracking-tight italic uppercase">Bem-vindo ao Progene</h3>
+                      <p className="text-slate-500 font-medium mt-2 max-w-md">Para começar a utilizar o sistema, você deve primeiro cadastrar um produtor.</p>
+                      <button
+                        onClick={() => setActiveTab('producers')}
+                        className="mt-8 bg-blue-600 hover:bg-blue-700 text-white px-8 py-4 rounded-2xl flex items-center gap-2 transition-all shadow-lg shadow-blue-500/20 font-black uppercase tracking-widest text-xs"
+                      >
+                        Ir para Cadastro de Produtores <ArrowRight size={18} />
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <header className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-4">
+                        <div className="space-y-2">
+                          <h2 className="text-4xl font-black text-slate-800 tracking-tighter italic uppercase">
+                            {isNoProducerActive ? 'Dashboard Geral' : 'Dashboard Técnico'}
+                          </h2>
+                          <div className="flex items-center gap-3">
+                            <p className="text-slate-500 font-bold text-sm">
+                              {isNoProducerActive
+                                ? 'Análise consolidada de todo o plantel Progene'
+                                : `Gestão individual: ${state.producers.find(p => p.id === state.activeProducerId)?.name}`}
+                            </p>
+                            <span className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-pulse" />
+                          </div>
+                        </div>
 
-            {activeTab === 'schedule' && (
-              <div className="space-y-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h2 className="text-3xl font-black text-slate-800 tracking-tight italic uppercase">
-                      {isNoProducerActive ? 'Agenda Geral Progene' : `Agenda: ${activeProducer?.name}`}
-                    </h2>
-                    <p className="text-slate-500 font-bold text-sm">
-                      {isNoProducerActive
-                        ? 'Próximas ações consolidadas de todos os produtores no sistema.'
-                        : `Cronograma reprodutivo exclusivo para ${activeProducer?.name}.`}
-                    </p>
-                  </div>
+                        {isNoProducerActive && (
+                          <div className="flex items-center gap-2">
+                            <button
+                              onClick={() => setActiveTab('producers')}
+                              className="flex items-center gap-2.5 px-6 py-3.5 bg-white border-2 border-slate-100 text-slate-700 rounded-3xl font-black text-xs uppercase tracking-widest hover:border-blue-600 hover:text-blue-600 transition-all shadow-sm"
+                            >
+                              <Users size={18} /> Selecionar Produtor
+                            </button>
+                          </div>
+                        )}
+                      </header>
+
+                      <StatsDashboard
+                        state={state}
+                        onSelectProducer={(id) => setState(prev => ({ ...prev, activeProducerId: id }))}
+                      />
+
+                      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                        <div className="lg:col-span-2 space-y-8">
+                          <CycleList
+                            cycles={filteredCycles.slice(0, 5)}
+                            onDelete={handleDeleteCycle}
+                            onEdit={handleEditCycle}
+                            onUpdate={handleUpdateCycleInState}
+                            title={isNoProducerActive ? "Atividades Recentes (Geral)" : `Atividades de ${activeProducer?.name}`}
+                            settings={state.settings}
+                          />
+                        </div>
+                        <div className="space-y-8">
+                          <SmartInsights state={state} />
+                          <WeatherWidget location={state.property.location} />
+                        </div>
+                      </div>
+                    </>
+                  )}
                 </div>
-                <ScheduleTable
-                  cycles={filteredCycles}
-                  onEdit={handleEditCycle}
-                />
-              </div>
-            )}
+              )}
 
-            {activeTab === 'piglets' && (
-              <PigletModule state={state} onUpdateCycle={handleUpdateCycleInState} />
-            )}
+              {activeTab === 'schedule' && (
+                <div className="space-y-6">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h2 className="text-3xl font-black text-slate-800 tracking-tight italic uppercase">
+                        {isNoProducerActive ? 'Agenda Geral Progene' : `Agenda: ${activeProducer?.name}`}
+                      </h2>
+                      <p className="text-slate-500 font-bold text-sm">
+                        {isNoProducerActive
+                          ? 'Próximas ações consolidadas de todos os produtores no sistema.'
+                          : `Cronograma reprodutivo exclusivo para ${activeProducer?.name}.`}
+                      </p>
+                    </div>
+                  </div>
+                  <ScheduleTable
+                    cycles={filteredCycles}
+                    onEdit={handleEditCycle}
+                  />
+                </div>
+              )}
 
-            {activeTab === 'producers' && (
-              <ProducerModule
-                state={state}
-                onUpdateState={handleUpdateState}
-                setActiveTab={setActiveTab}
-                initialIsAdding={forceAddProducer}
-                onAddHandled={() => setForceAddProducer(false)}
-                onSaveCycle={handleSaveCycle}
-                editingCycle={editingCycle}
-                setEditingCycle={setEditingCycle}
-                technicianName={user?.name}
-              />
-            )}
+              {activeTab === 'piglets' && (
+                <PigletModule state={state} onUpdateCycle={handleUpdateCycleInState} />
+              )}
 
-            {activeTab === 'indicators' && (
-              <AdvancedIndicators state={state} />
-            )}
-
-            {activeTab === 'history' && (
-              <div className="space-y-6">
-                <h2 className="text-3xl font-black text-slate-800 tracking-tight">
-                  {isNoProducerActive ? 'Histórico Geral de Ciclos' : `Histórico: ${activeProducer?.name}`}
-                </h2>
-                <CycleList
-                  cycles={filteredCycles}
-                  onDelete={handleDeleteCycle}
-                  onEdit={handleEditCycle}
-                  onUpdate={handleUpdateCycleInState}
-                  showAll
-                  title={isNoProducerActive ? "Todos os Ciclos Registrados" : `Ciclos de ${activeProducer?.name}`}
-                  settings={state.settings}
-                />
-              </div>
-            )}
-
-            {activeTab === 'settings' && (
-              <div className="space-y-6">
-                <h2 className="text-3xl font-black text-slate-800 tracking-tight">Definições do Sistema</h2>
-                <SettingsManager
+              {activeTab === 'producers' && (
+                <ProducerModule
                   state={state}
-                  onUpdateSettings={handleUpdateSettings}
-                  onImportData={handleImportData}
-                  onClearHistory={handleClearHistory}
+                  onUpdateState={handleUpdateState}
+                  setActiveTab={setActiveTab}
+                  initialIsAdding={forceAddProducer}
+                  onAddHandled={() => setForceAddProducer(false)}
+                  onSaveCycle={handleSaveCycle}
+                  editingCycle={editingCycle}
+                  setEditingCycle={setEditingCycle}
+                  technicianName={user?.name}
                 />
-              </div>
-            )}
+              )}
+
+              {activeTab === 'indicators' && (
+                <AdvancedIndicators state={state} />
+              )}
+
+              {activeTab === 'history' && (
+                <div className="space-y-6">
+                  <h2 className="text-3xl font-black text-slate-800 tracking-tight">
+                    {isNoProducerActive ? 'Histórico Geral de Ciclos' : `Histórico: ${activeProducer?.name}`}
+                  </h2>
+                  <CycleList
+                    cycles={filteredCycles}
+                    onDelete={handleDeleteCycle}
+                    onEdit={handleEditCycle}
+                    onUpdate={handleUpdateCycleInState}
+                    showAll
+                    title={isNoProducerActive ? "Todos os Ciclos Registrados" : `Ciclos de ${activeProducer?.name}`}
+                    settings={state.settings}
+                  />
+                </div>
+              )}
+
+              {activeTab === 'settings' && (
+                <div className="space-y-6">
+                  <h2 className="text-3xl font-black text-slate-800 tracking-tight">Definições do Sistema</h2>
+                  <SettingsManager
+                    state={state}
+                    onUpdateSettings={handleUpdateSettings}
+                    onImportData={handleImportData}
+                    onClearHistory={handleClearHistory}
+                  />
+                </div>
+              )}
+            </React.Suspense>
           </motion.div>
         </AnimatePresence>
       </main>
