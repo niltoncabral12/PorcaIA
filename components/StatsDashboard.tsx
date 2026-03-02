@@ -13,7 +13,7 @@ import {
   Cell
 } from 'recharts';
 import { AppState } from '../types';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { Users, Calendar, Target, Activity, Baby, ArrowUpRight, ArrowDownRight, ArrowRight, AlertTriangle, Clock } from 'lucide-react';
 import { differenceInDays, addDays, parseISO } from 'date-fns';
 
