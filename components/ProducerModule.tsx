@@ -860,15 +860,6 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
                       <div className="space-y-10">
                         <div className="flex items-center justify-between">
                           <h4 className="text-sm font-black uppercase tracking-widest text-slate-400">Ações Rápidas</h4>
-                          <button
-                            onClick={() => {
-                              setPreSelectedSows([]);
-                              setIsAddingCycle(true);
-                            }}
-                            className="bg-[#0f172a] hover:bg-slate-800 text-white px-6 py-3 rounded-2xl text-xs font-black uppercase tracking-widest flex items-center gap-2 transition-all shadow-lg shadow-slate-900/20"
-                          >
-                            <Plus size={18} /> Novo Planejamento
-                          </button>
                         </div>
                         {/* 📊 DASHBOARD INDIVIDUAL STATS */}
                         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
