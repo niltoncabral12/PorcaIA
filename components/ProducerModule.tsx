@@ -81,6 +81,7 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
 
   const [isAddingCycle, setIsAddingCycle] = useState(false);
   const [preSelectedSows, setPreSelectedSows] = useState<SowData[]>([]);
+  const [selectedSowIds, setSelectedSowIds] = useState<string[]>([]);
   const [selectedSowForDetails, setSelectedSowForDetails] = useState<SowData | null>(null);
   const [editingProducer, setEditingProducer] = useState<Producer | null>(null);
   const [editingSow, setEditingSow] = useState<SowData | null>(null);
@@ -138,9 +139,13 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
     parity: 1
   });
 
-  const [newBoar, setNewBoar] = useState({
+  const [newBoar, setNewBoar] = useState<Partial<BoarData>>({
     id: '',
-    breed: state.settings.boarBreeds[0] || ''
+    breed: state.settings.boarBreeds[0] || '',
+    companyName: '',
+    batch: '',
+    collectionDate: '',
+    utilityDate: ''
   });
 
   const [producerTab, setProducerTab] = useState<'dashboard' | 'matrizes' | 'reprodutores'>('dashboard');
@@ -339,7 +344,11 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
     setEditingBoar(null);
     setNewBoar({
       id: '',
-      breed: state.settings.boarBreeds[0] || ''
+      breed: state.settings.boarBreeds[0] || '',
+      companyName: '',
+      batch: '',
+      collectionDate: '',
+      utilityDate: ''
     });
   };
 
@@ -347,7 +356,11 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
     setEditingBoar(boar);
     setNewBoar({
       id: boar.id,
-      breed: boar.breed
+      breed: boar.breed,
+      companyName: boar.companyName || '',
+      batch: boar.batch || '',
+      collectionDate: boar.collectionDate || '',
+      utilityDate: boar.utilityDate || ''
     });
     // Rolar para o formulário de cadastro de reprodutores
     const anchor = document.getElementById('boar-form-anchor');
@@ -971,8 +984,30 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
                               <div className="w-12 h-12 bg-gradient-to-br from-emerald-400 to-teal-500 rounded-2xl flex items-center justify-center text-white shadow-lg shadow-emerald-500/30">
                                 <PiggyBank size={24} />
                               </div>
-                              <h3 className="text-2xl font-black uppercase tracking-tight italic text-slate-800">Matrizes Oficiais</h3>
+                              <div>
+                                <h3 className="text-2xl font-black uppercase tracking-tight italic text-slate-800">Matrizes Oficiais</h3>
+                                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">Gerencie e selecione animais para novos ciclos</p>
+                              </div>
                             </div>
+
+                            <AnimatePresence>
+                              {selectedSowIds.length > 0 && (
+                                <motion.button
+                                  initial={{ opacity: 0, scale: 0.9, x: 20 }}
+                                  animate={{ opacity: 1, scale: 1, x: 0 }}
+                                  exit={{ opacity: 0, scale: 0.9, x: 20 }}
+                                  onClick={() => {
+                                    const batchSows = selectedProducer.sows.filter(s => selectedSowIds.includes(s.id));
+                                    setPreSelectedSows(batchSows);
+                                    setIsAddingCycle(true);
+                                    setSelectedSowIds([]); // Limpa a seleção após iniciar
+                                  }}
+                                  className="bg-blue-600 hover:bg-blue-700 text-white px-8 py-4 rounded-2xl text-xs font-black uppercase tracking-widest flex items-center gap-3 transition-all shadow-xl shadow-blue-500/30 ring-4 ring-blue-500/10"
+                                >
+                                  <RefreshCcw size={18} className="animate-spin-slow" /> Iniciar Ciclo em Lote ({selectedSowIds.length})
+                                </motion.button>
+                              )}
+                            </AnimatePresence>
                           </header>
 
                           <div className="p-8 bg-slate-50/50 backdrop-blur-sm border-b border-slate-200/50">
@@ -1058,6 +1093,20 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
                             <table className="w-full text-left">
                               <thead>
                                 <tr className="bg-slate-100/50 backdrop-blur-md text-[11px] font-black text-slate-500 uppercase tracking-[0.2em] border-y border-slate-200/50">
+                                  <th className="py-6 px-10 w-10">
+                                    <input
+                                      type="checkbox"
+                                      className="w-5 h-5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 transition-all cursor-pointer"
+                                      checked={selectedSowIds.length === (selectedProducer?.sows?.length || 0) && (selectedProducer?.sows?.length || 0) > 0}
+                                      onChange={(e) => {
+                                        if (e.target.checked) {
+                                          setSelectedSowIds(selectedProducer?.sows.map(s => s.id) || []);
+                                        } else {
+                                          setSelectedSowIds([]);
+                                        }
+                                      }}
+                                    />
+                                  </th>
                                   <th className="py-6 px-10">BRINCO</th>
                                   <th className="py-6 px-10">Raça & Categoria</th>
                                   <th className="py-6 px-10">Status Biológico</th>
@@ -1068,8 +1117,23 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
                                 {selectedProducer.sows.map(sow => {
                                   const sowFull = getSowSummary(sow);
                                   const statusInfo = getSowStatusInfo(sowFull, state.settings);
+                                  const isSelected = (selectedSowIds || []).includes(sow.id);
                                   return (
-                                    <tr key={sow.id} className="hover:bg-white/60 transition-colors group">
+                                    <tr key={sow.id} className={`hover:bg-white/60 transition-colors group ${isSelected ? 'bg-blue-50/50' : ''}`}>
+                                      <td className="py-6 px-10">
+                                        <input
+                                          type="checkbox"
+                                          className="w-5 h-5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 transition-all cursor-pointer"
+                                          checked={isSelected}
+                                          onChange={() => {
+                                            if (isSelected) {
+                                              setSelectedSowIds(selectedSowIds.filter(id => id !== sow.id));
+                                            } else {
+                                              setSelectedSowIds([...selectedSowIds, sow.id]);
+                                            }
+                                          }}
+                                        />
+                                      </td>
                                       <td className="py-6 px-10">
                                         <button
                                           onClick={() => setSelectedSowForDetails(sowFull)}
@@ -1106,7 +1170,7 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
                                       <td className="py-6 px-10 text-right flex items-center justify-end gap-2">
                                         <button
                                           onClick={() => {
-                                            setPreSelectedSows([sow]);
+                                            setPreSelectedSows([sowFull]);
                                             setIsAddingCycle(true);
                                           }}
                                           className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-300 hover:bg-blue-50 hover:text-blue-600 transition-all"
@@ -1151,35 +1215,73 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
                           </header>
 
                           <div className="p-8 bg-white/50">
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                               <div className="space-y-2">
-                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">ID Reprodutor</label>
+                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">ID Reprodutor / Brinco</label>
                                 <input
                                   type="text"
-                                  className="w-full px-5 py-3 bg-white border border-slate-200 rounded-xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600"
+                                  className="w-full px-5 py-4 bg-white border border-slate-200 rounded-2xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600"
                                   placeholder="Ex: B-01"
                                   value={newBoar.id}
                                   onChange={e => setNewBoar({ ...newBoar, id: e.target.value })}
                                 />
                               </div>
                               <div className="space-y-2">
-                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Raça</label>
+                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Raça do Reprodutor</label>
                                 <select
-                                  className="w-full px-5 py-3 bg-white border border-slate-200 rounded-xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600 appearance-none"
+                                  className="w-full px-5 py-4 bg-white border border-slate-200 rounded-2xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600 appearance-none cursor-pointer"
                                   value={newBoar.breed}
                                   onChange={e => setNewBoar({ ...newBoar, breed: e.target.value })}
                                 >
                                   {state.settings.boarBreeds.map(b => <option key={b} value={b}>{b}</option>)}
                                 </select>
                               </div>
-                              <div className="flex items-end">
-                                <button
-                                  onClick={() => handleAddBoarToProducer(selectedProducer.id)}
-                                  className="w-full bg-blue-600 hover:bg-blue-700 text-white font-black py-3.5 rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-blue-500/20"
-                                >
-                                  <Plus size={20} /> {editingBoar ? 'Salvar Alterações' : 'Cadastrar'}
-                                </button>
+                              <div className="space-y-2">
+                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Empresa Fornecedora</label>
+                                <input
+                                  type="text"
+                                  className="w-full px-5 py-4 bg-white border border-slate-200 rounded-2xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600"
+                                  placeholder="Ex: Topigs Norsvin"
+                                  value={newBoar.companyName}
+                                  onChange={e => setNewBoar({ ...newBoar, companyName: e.target.value })}
+                                />
                               </div>
+                              <div className="space-y-2">
+                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Lote de Sémen</label>
+                                <input
+                                  type="text"
+                                  className="w-full px-5 py-4 bg-white border border-slate-200 rounded-2xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600"
+                                  placeholder="Ex: L-2024-X"
+                                  value={newBoar.batch}
+                                  onChange={e => setNewBoar({ ...newBoar, batch: e.target.value })}
+                                />
+                              </div>
+                              <div className="space-y-2">
+                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Data de Recolha</label>
+                                <input
+                                  type="date"
+                                  className="w-full px-5 py-4 bg-white border border-slate-200 rounded-2xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600"
+                                  value={newBoar.collectionDate}
+                                  onChange={e => setNewBoar({ ...newBoar, collectionDate: e.target.value })}
+                                />
+                              </div>
+                              <div className="space-y-2">
+                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Data de Utilidade</label>
+                                <input
+                                  type="date"
+                                  className="w-full px-5 py-4 bg-white border border-slate-200 rounded-2xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600"
+                                  value={newBoar.utilityDate}
+                                  onChange={e => setNewBoar({ ...newBoar, utilityDate: e.target.value })}
+                                />
+                              </div>
+                            </div>
+                            <div className="mt-8 flex justify-end">
+                              <button
+                                onClick={() => handleAddBoarToProducer(selectedProducer.id)}
+                                className="w-full md:w-auto px-12 py-5 bg-blue-600 hover:bg-blue-700 text-white font-black rounded-2xl transition-all flex items-center justify-center gap-3 shadow-xl shadow-blue-500/20 uppercase tracking-widest text-xs"
+                              >
+                                <Plus size={20} /> {editingBoar ? 'Atualizar Reprodutor' : 'Salvar Reprodutor Oficial'}
+                              </button>
                             </div>
                           </div>
 
@@ -1726,14 +1828,8 @@ const SowPerformanceCard = ({ sow, onClose, settings, onStartCycle, cycles }: { 
           </div>
           <div className="flex flex-col sm:flex-row gap-4 w-full sm:w-auto mt-6 sm:mt-0">
             <button
-              onClick={() => onStartCycle(sow)}
-              className="flex items-center justify-center gap-2 px-6 py-4 bg-emerald-500 hover:bg-emerald-600 rounded-2xl transition-all text-xs font-black uppercase tracking-widest text-white shadow-lg shadow-emerald-500/20 w-full sm:w-auto"
-            >
-              <Plus size={18} /> Adicionar Novo Ciclo
-            </button>
-            <button
               onClick={() => generateSowReport(sow)}
-              className="flex items-center justify-center gap-2 px-6 py-4 bg-white/10 hover:bg-white/20 rounded-2xl transition-all text-xs font-black uppercase tracking-widest border border-white/20 shadow-lg backdrop-blur-sm sm:w-auto w-full group"
+              className="flex items-center justify-center gap-2 px-8 py-4 bg-white/10 hover:bg-white/20 rounded-2xl transition-all text-xs font-black uppercase tracking-widest border border-white/20 shadow-lg backdrop-blur-sm sm:w-auto w-full group"
             >
               <FileText size={18} className="text-cyan-300 group-hover:text-cyan-200" /> <span className="text-cyan-50">Exportar PDF</span>
             </button>

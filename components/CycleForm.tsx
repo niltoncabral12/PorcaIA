@@ -1,12 +1,13 @@
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   ReproductiveCycle,
   PropertyInfo,
   SowData,
   Producer,
   SemenTraceability,
-  AppSettings
+  AppSettings,
+  BoarData
 } from '../types';
 import {
   calculateInseminationDate,
@@ -149,6 +150,36 @@ const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, ini
     setShowBatchModal(true);
   };
 
+  // Efeito para vincular rastreabilidade ao selecionar raça/reprodutor
+  useEffect(() => {
+    // Only auto-fill if we are creating a new cycle (no initialData)
+    // or if we have initialData but it's a "fresh" selection
+    if (!initialData && batchBoarBreed) {
+      // 1. Tentar encontrar nos reprodutores oficiais do produtor atual
+      const producerBoar = currentProducer?.boars?.find(b => b.breed === batchBoarBreed || b.id === batchBoarBreed);
+
+      if (producerBoar && (producerBoar.companyName || producerBoar.batch)) {
+        setSemenTraceability({
+          companyName: producerBoar.companyName || '',
+          boarId: producerBoar.id || '',
+          batch: producerBoar.batch || '',
+          collectionDate: producerBoar.collectionDate || '',
+          utilityDate: producerBoar.utilityDate || ''
+        });
+        return;
+      }
+
+      // 2. Fallback: Procurar no histórico global de ciclos por esta raça
+      const lastCycle = [...existingCycles]
+        .sort((a, b) => new Date(b.startDate).getTime() - new Date(a.startDate).getTime())
+        .find(c => (c.sows.some(s => s.boarBreed === batchBoarBreed) || c.semenTraceability?.boarId === batchBoarBreed) && c.semenTraceability);
+
+      if (lastCycle?.semenTraceability) {
+        setSemenTraceability(lastCycle.semenTraceability);
+      }
+    }
+  }, [batchBoarBreed, currentProducer, existingCycles, initialData]);
+
   const isIdInUse = (id: string, excludeCurrentFormIndex?: number) => {
     const trimmedId = id.trim();
     if (!trimmedId) return false;
@@ -234,6 +265,18 @@ const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, ini
 
   const removeSow = (index: number) => {
     setSows(sows.filter((_, i) => i !== index));
+  };
+
+  const applyBatchSettingsToAll = () => {
+    if (sows.length === 0) return;
+    const updated = sows.map(s => ({
+      ...s,
+      breed: batchBreed,
+      category: batchCategory,
+      boarBreed: batchBoarBreed,
+      parity: batchParity || (batchCategory === 'Nulípara' ? 1 : (s.parity || 2))
+    }));
+    setSows(updated);
   };
 
 
@@ -408,81 +451,28 @@ const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, ini
           )}
         </h3>
 
-        <div className="bg-slate-50 p-8 rounded-[2rem] border border-slate-200 mb-10 space-y-6">
-          <p className="text-xs font-black text-slate-500 flex items-center gap-2 uppercase tracking-widest">
-            <Tag size={16} className="text-blue-600" /> Adicionar Animal / Registro em Lote
-          </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-6 items-end">
-            <div className="space-y-2">
-              <label className="text-[10px] text-slate-400 font-black uppercase tracking-widest ml-1">Qtd</label>
-              <input
-                type="number"
-                min="1"
-                className="w-full px-4 py-3 rounded-xl border border-slate-200 font-bold text-slate-700 focus:ring-2 focus:ring-blue-600 outline-none bg-white"
-                value={batchCount}
-                onChange={e => setBatchCount(parseInt(e.target.value) || 1)}
-              />
+        {/* Configuração do Lote */}
+        <div className="bg-slate-50/50 p-6 rounded-[2rem] border border-slate-100 mb-8 shadow-inner">
+          <div className="flex items-center justify-between mb-6">
+            <div>
+              <h4 className="font-black text-slate-800 uppercase tracking-tight italic text-sm">Configuração Rápida do Lote</h4>
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">Defina dados comuns e aplique a todas as matrizes selecionadas</p>
             </div>
-            {batchCount <= 1 && (
-              <div className="space-y-2">
-                <label className="text-[10px] text-slate-400 font-black uppercase tracking-widest ml-1">Brinco / ID da Matriz</label>
-                <select
-                  className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-600 outline-none font-bold text-slate-700 appearance-none cursor-pointer bg-white"
-                  value={singleSowId}
-                  onChange={e => {
-                    const selectedId = e.target.value;
-                    setSingleSowId(selectedId);
-
-                    if (currentProducer) {
-                      const existingSow = currentProducer.sows.find(s => s.id === selectedId);
-                      if (existingSow) {
-                        setBatchBreed(existingSow.breed);
-                        setBatchCategory(existingSow.category);
-                        setBatchParity(existingSow.category === 'Nulípara' ? 1 : (existingSow.parity || 2));
-                      }
-                    }
-                  }}
-                >
-                  <option value="">Selecione...</option>
-                  {currentProducer?.sows
-                    .filter(s => !sows.some(added => added.id === s.id))
-                    .map(s => (
-                      <option key={s.id} value={s.id}>#{s.id} - {s.breed}</option>
-                    ))}
-                </select>
-              </div>
+            {sows.length > 0 && (
+              <button
+                type="button"
+                onClick={applyBatchSettingsToAll}
+                className="bg-blue-600 hover:bg-blue-700 text-white font-black px-6 py-3 rounded-xl transition-all flex items-center gap-2 text-[10px] uppercase tracking-widest shadow-lg shadow-blue-500/30"
+              >
+                <Check size={14} /> Aplicar a Todas ({sows.length})
+              </button>
             )}
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
             <div className="space-y-2">
-              <label className="text-[10px] text-slate-400 font-black uppercase tracking-widest ml-1">Categoria / Ordem</label>
-              <div className="flex gap-2">
-                <select
-                  className="w-full px-4 py-3 rounded-xl border border-slate-200 font-bold text-slate-700 focus:ring-2 focus:ring-blue-600 outline-none appearance-none cursor-pointer bg-white"
-                  value={batchCategory}
-                  onChange={e => {
-                    const cat = e.target.value as any;
-                    setBatchCategory(cat);
-                    setBatchParity(cat === 'Nulípara' ? 1 : 2);
-                  }}
-                >
-                  {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
-                </select>
-                {batchCategory !== 'Nulípara' && (
-                  <input
-                    type="number"
-                    min="2"
-                    max="10"
-                    placeholder="P"
-                    className="w-16 px-2 py-3 rounded-xl border border-slate-200 font-bold text-slate-700 focus:ring-2 focus:ring-blue-600 outline-none bg-white"
-                    value={batchParity}
-                    onChange={e => setBatchParity(parseInt(e.target.value) || 2)}
-                  />
-                )}
-              </div>
-            </div>
-            <div className="space-y-2">
-              <label className="text-[10px] text-slate-400 font-black uppercase tracking-widest ml-1">Raça Porca</label>
+              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Raça Porca (Lote)</label>
               <select
-                className="w-full px-4 py-3 rounded-xl border border-slate-200 font-bold text-slate-700 focus:ring-2 focus:ring-blue-600 outline-none appearance-none cursor-pointer bg-white"
+                className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600 appearance-none cursor-pointer"
                 value={batchBreed}
                 onChange={e => setBatchBreed(e.target.value)}
               >
@@ -490,147 +480,239 @@ const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, ini
               </select>
             </div>
             <div className="space-y-2">
-              <label className="text-[10px] text-slate-400 font-black uppercase tracking-widest ml-1">Raça Macho</label>
+              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Categoria (Lote)</label>
               <select
-                className="w-full px-4 py-3 rounded-xl border border-slate-200 font-bold text-slate-700 focus:ring-2 focus:ring-blue-600 outline-none appearance-none cursor-pointer bg-white"
+                className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-white text-xs font-black uppercase text-blue-600 outline-none focus:ring-2 focus:ring-blue-600 appearance-none cursor-pointer"
+                value={batchCategory}
+                onChange={e => {
+                  const newCat = e.target.value as any;
+                  setBatchCategory(newCat);
+                  if (newCat === 'Nulípara') setBatchParity(1);
+                  else if (batchParity <= 1) setBatchParity(2);
+                }}
+              >
+                {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </div>
+            <div className="space-y-2">
+              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Ordem Parto (Lote)</label>
+              <input
+                type="number"
+                min={batchCategory === 'Nulípara' ? 1 : 2}
+                max={10}
+                className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-white text-xs font-black text-slate-700 outline-none focus:ring-2 focus:ring-blue-600"
+                value={batchParity}
+                onChange={e => setBatchParity(parseInt(e.target.value) || (batchCategory === 'Nulípara' ? 1 : 2))}
+                readOnly={batchCategory === 'Nulípara'}
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Raça Macho (Lote)</label>
+              <select
+                className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-white text-xs font-black text-slate-800 outline-none focus:ring-2 focus:ring-blue-600 appearance-none cursor-pointer"
                 value={batchBoarBreed}
                 onChange={e => setBatchBoarBreed(e.target.value)}
               >
-                {settings.boarBreeds.map(b => <option key={b} value={b}>{b}</option>)}
+                {currentProducer?.boars && currentProducer.boars.length > 0 ? (
+                  <>
+                    <optgroup label="Reprodutores do Produtor">
+                      {currentProducer.boars.map(b => (
+                        <option key={b.id} value={b.breed}>#{b.id} - {b.breed}</option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Catálogo Geral">
+                      {settings.boarBreeds.map(b => <option key={b} value={b}>{b}</option>)}
+                    </optgroup>
+                  </>
+                ) : (
+                  settings.boarBreeds.map(b => <option key={b} value={b}>{b}</option>)
+                )}
               </select>
-            </div>
-            <div className="flex items-end">
-              <button
-                type="button"
-                onClick={handleOpenBatchModal}
-                className="w-full bg-blue-600 hover:bg-blue-700 text-white font-black px-4 py-3.5 rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-blue-500/20"
-              >
-                <Plus size={20} /> {batchCount > 1 ? 'Configurar' : 'Add'}
-              </button>
             </div>
           </div>
         </div>
 
-        <div className="overflow-hidden border border-slate-100 rounded-[2rem]">
-          <table className="w-full text-left">
-            <thead>
-              <tr className="bg-slate-50 border-b border-slate-100 text-[10px] font-black text-slate-400 uppercase tracking-[0.15em]">
-                <th className="py-5 px-8">Brinco / ID</th>
-                <th className="py-5 px-8">Raça Porca</th>
-                <th className="py-5 px-8">Categoria</th>
-                <th className="py-5 px-8">Ordem Parto</th>
-                <th className="py-5 px-8">Raça Macho</th>
-                <th className="py-5 px-8 text-right">Ação</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-50">
-              <AnimatePresence>
-                {sows.map((sow, idx) => (
-                  <motion.tr
-                    key={idx}
-                    initial={{ opacity: 0, x: -10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: 10 }}
-                    className="group hover:bg-slate-50/50 transition-colors"
-                  >
-                    <td className="py-4 px-8">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center text-blue-600 font-black">
-                          <PiggyBank size={18} />
+        <div className="bg-slate-50/50 p-6 rounded-[2rem] border border-slate-100 mb-8 border-dashed">
+          <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1 block mb-3">Adicionar Matrizes individuais ou via Lote rápido</label>
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+            <div className="md:col-span-2 space-y-2">
+              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Brincos Disponíveis</label>
+              <select
+                className="w-full px-4 py-4 rounded-2xl border border-slate-200 bg-white font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600 appearance-none cursor-pointer"
+                value={singleSowId}
+                onChange={e => {
+                  const sid = e.target.value;
+                  setSingleSowId(sid);
+                  const existingSow = currentProducer?.sows.find(s => s.id === sid);
+                  if (existingSow) {
+                    setBatchBreed(existingSow.breed);
+                    setBatchCategory(existingSow.category);
+                    setBatchParity(existingSow.category === 'Nulípara' ? 1 : (existingSow.parity || 2));
+                  }
+                }}
+              >
+                <option value="">Selecione o Brinco / ID...</option>
+                {currentProducer?.sows
+                  .filter(s => !sows.some(added => added.id === s.id))
+                  .map(s => (
+                    <option key={s.id} value={s.id}>#{s.id} - {s.breed}</option>
+                  ))}
+              </select>
+            </div>
+            <div className="space-y-2">
+              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Qtd Lote</label>
+              <input
+                type="number"
+                min="1"
+                className="w-full px-4 py-4 rounded-2xl border border-slate-200 bg-white font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600"
+                value={batchCount}
+                onChange={e => setBatchCount(parseInt(e.target.value) || 1)}
+              />
+            </div>
+            <button
+              type="button"
+              onClick={batchCount > 1 ? handleOpenBatchModal : addSingleSow}
+              disabled={!singleSowId && batchCount === 1}
+              className="w-full bg-[#0f172a] hover:bg-slate-800 text-white font-black px-6 py-4 rounded-2xl transition-all flex items-center justify-center gap-2 shadow-lg disabled:opacity-50"
+            >
+              <Plus size={20} /> {batchCount > 1 ? 'Abrir Lote' : 'Adicionar'}
+            </button>
+          </div>
+
+          <div className="overflow-hidden border border-slate-100 rounded-[2rem]">
+            <table className="w-full text-left">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-100 text-[10px] font-black text-slate-400 uppercase tracking-[0.15em]">
+                  <th className="py-5 px-8">Brinco / ID</th>
+                  <th className="py-5 px-8">Raça Porca</th>
+                  <th className="py-5 px-8">Categoria</th>
+                  <th className="py-5 px-8">Ordem Parto</th>
+                  <th className="py-5 px-8">Raça Macho</th>
+                  <th className="py-5 px-8 text-right">Ação</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-50">
+                <AnimatePresence>
+                  {sows.map((sow, idx) => (
+                    <motion.tr
+                      key={idx}
+                      initial={{ opacity: 0, x: -10 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: 10 }}
+                      className="group hover:bg-slate-50/50 transition-colors"
+                    >
+                      <td className="py-4 px-8">
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center text-blue-600 font-black">
+                            <PiggyBank size={18} />
+                          </div>
+                          <span className="font-black text-slate-800 text-lg">#{sow.id}</span>
                         </div>
-                        <span className="font-black text-slate-800 text-lg">#{sow.id}</span>
+                      </td>
+                      <td className="py-4 px-8">
+                        <select
+                          className="bg-transparent border-none text-sm font-bold text-slate-600 focus:ring-0 cursor-pointer"
+                          value={sow.breed}
+                          onChange={e => {
+                            const updated = [...sows];
+                            updated[idx].breed = e.target.value;
+                            setSows(updated);
+                          }}
+                        >
+                          {settings.sowBreeds.map(b => <option key={b} value={b}>{b}</option>)}
+                        </select>
+                      </td>
+                      <td className="py-4 px-8">
+                        <select
+                          className="bg-transparent border-none text-[10px] font-black uppercase focus:ring-0 cursor-pointer text-blue-600"
+                          value={sow.category}
+                          onChange={e => {
+                            const newCat = e.target.value as 'Nulípara' | 'Multípara';
+                            const updated = [...sows];
+                            updated[idx].category = newCat;
+                            // Regra: Nulípara é sempre 1º parto. Multípara deve ser >= 2.
+                            if (newCat === 'Nulípara') {
+                              updated[idx].parity = 1;
+                            } else if ((updated[idx].parity || 0) <= 1) {
+                              updated[idx].parity = 2;
+                            }
+                            setSows(updated);
+                          }}
+                        >
+                          {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                        </select>
+                      </td>
+                      <td className="py-4 px-8">
+                        <input
+                          type="number"
+                          min={sow.category === 'Nulípara' ? 1 : 2}
+                          max={10}
+                          readOnly={sow.category === 'Nulípara'}
+                          className={`bg-transparent border border-transparent hover:border-slate-200 focus:border-blue-600 focus:bg-white px-3 py-1.5 rounded-lg w-16 font-black text-slate-800 outline-none transition-all ${sow.category === 'Nulípara' ? 'opacity-50' : ''}`}
+                          value={sow.parity || (sow.category === 'Nulípara' ? 1 : 2)}
+                          onChange={e => {
+                            const val = parseInt(e.target.value);
+                            const updated = [...sows];
+                            // Limitar entre 2 e 10 para multíparas
+                            if (sow.category === 'Multípara') {
+                              updated[idx].parity = Math.max(2, Math.min(10, val || 2));
+                            } else {
+                              updated[idx].parity = 1;
+                            }
+                            setSows(updated);
+                          }}
+                        />
+                      </td>
+                      <td className="py-4 px-8">
+                        <select
+                          className="bg-transparent border-none text-sm font-black text-slate-800 focus:ring-0 cursor-pointer"
+                          value={sow.boarBreed}
+                          onChange={e => {
+                            const updated = [...sows];
+                            updated[idx].boarBreed = e.target.value;
+                            setSows(updated);
+                          }}
+                        >
+                          {currentProducer?.boars && currentProducer.boars.length > 0 ? (
+                            <>
+                              <optgroup label="Reprodutores do Produtor">
+                                {currentProducer.boars.map(b => (
+                                  <option key={b.id} value={b.breed}>#{b.id} - {b.breed}</option>
+                                ))}
+                              </optgroup>
+                              <optgroup label="Catálogo Geral">
+                                {settings.boarBreeds.map(b => <option key={b} value={b}>{b}</option>)}
+                              </optgroup>
+                            </>
+                          ) : (
+                            settings.boarBreeds.map(b => <option key={b} value={b}>{b}</option>)
+                          )}
+                        </select>
+                      </td>
+                      <td className="py-4 px-8 text-right">
+                        <button
+                          onClick={() => removeSow(idx)}
+                          className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-300 hover:bg-rose-50 hover:text-rose-600 transition-all"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </td>
+                    </motion.tr>
+                  ))}
+                </AnimatePresence>
+                {sows.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="py-12 text-center">
+                      <div className="flex flex-col items-center gap-2 opacity-20">
+                        <PiggyBank size={48} />
+                        <p className="text-sm font-black uppercase tracking-widest">Nenhum animal adicionado</p>
                       </div>
                     </td>
-                    <td className="py-4 px-8">
-                      <select
-                        className="bg-transparent border-none text-sm font-bold text-slate-600 focus:ring-0 cursor-pointer"
-                        value={sow.breed}
-                        onChange={e => {
-                          const updated = [...sows];
-                          updated[idx].breed = e.target.value;
-                          setSows(updated);
-                        }}
-                      >
-                        {settings.sowBreeds.map(b => <option key={b} value={b}>{b}</option>)}
-                      </select>
-                    </td>
-                    <td className="py-4 px-8">
-                      <select
-                        className="bg-transparent border-none text-[10px] font-black uppercase focus:ring-0 cursor-pointer text-blue-600"
-                        value={sow.category}
-                        onChange={e => {
-                          const newCat = e.target.value as 'Nulípara' | 'Multípara';
-                          const updated = [...sows];
-                          updated[idx].category = newCat;
-                          // Regra: Nulípara é sempre 1º parto. Multípara deve ser >= 2.
-                          if (newCat === 'Nulípara') {
-                            updated[idx].parity = 1;
-                          } else if ((updated[idx].parity || 0) <= 1) {
-                            updated[idx].parity = 2;
-                          }
-                          setSows(updated);
-                        }}
-                      >
-                        {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
-                      </select>
-                    </td>
-                    <td className="py-4 px-8">
-                      <input
-                        type="number"
-                        min={sow.category === 'Nulípara' ? 1 : 2}
-                        max={10}
-                        readOnly={sow.category === 'Nulípara'}
-                        className={`bg-transparent border border-transparent hover:border-slate-200 focus:border-blue-600 focus:bg-white px-3 py-1.5 rounded-lg w-16 font-black text-slate-800 outline-none transition-all ${sow.category === 'Nulípara' ? 'opacity-50' : ''}`}
-                        value={sow.parity || (sow.category === 'Nulípara' ? 1 : 2)}
-                        onChange={e => {
-                          const val = parseInt(e.target.value);
-                          const updated = [...sows];
-                          // Limitar entre 2 e 10 para multíparas
-                          if (sow.category === 'Multípara') {
-                            updated[idx].parity = Math.max(2, Math.min(10, val || 2));
-                          } else {
-                            updated[idx].parity = 1;
-                          }
-                          setSows(updated);
-                        }}
-                      />
-                    </td>
-                    <td className="py-4 px-8">
-                      <select
-                        className="bg-transparent border-none text-sm font-black text-slate-800 focus:ring-0 cursor-pointer"
-                        value={sow.boarBreed}
-                        onChange={e => {
-                          const updated = [...sows];
-                          updated[idx].boarBreed = e.target.value;
-                          setSows(updated);
-                        }}
-                      >
-                        {settings.boarBreeds.map(b => <option key={b} value={b}>{b}</option>)}
-                      </select>
-                    </td>
-                    <td className="py-4 px-8 text-right">
-                      <button
-                        onClick={() => removeSow(idx)}
-                        className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-300 hover:bg-rose-50 hover:text-rose-600 transition-all"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </td>
-                  </motion.tr>
-                ))}
-              </AnimatePresence>
-              {sows.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="py-12 text-center">
-                    <div className="flex flex-col items-center gap-2 opacity-20">
-                      <PiggyBank size={48} />
-                      <p className="text-sm font-black uppercase tracking-widest">Nenhum animal adicionado</p>
-                    </div>
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       </motion.section>
 

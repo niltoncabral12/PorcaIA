@@ -146,6 +146,11 @@ export interface BoarData {
   id: string;
   producerId: string; // Mandatory link to producer
   breed: string;
+  // Traceability info linked to this specific boar
+  companyName?: string;
+  batch?: string;
+  collectionDate?: string;
+  utilityDate?: string;
 }
 
 export interface Producer {
