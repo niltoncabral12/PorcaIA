@@ -489,9 +489,98 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    if (sow.status === 'Gestante') {
-      return { label: 'Gestante', dotColor: 'bg-emerald-500', textColor: 'text-emerald-600', dateLabel: 'Em gestação' };
+    // Buscar ciclo ativo vinculado a esta matriz para sincronizar com a Agenda
+    const sowActiveCycles = state.cycles
+      .filter(c => c.sows.some(s => s.id === sow.id))
+      .sort((a, b) => new Date(b.startDate).getTime() - new Date(a.startDate).getTime());
+    const activeCycle = sowActiveCycles[0];
+
+    if (activeCycle) {
+      const startDate = new Date(activeCycle.startDate);
+      startDate.setHours(0, 0, 0, 0);
+      const insDate = new Date(activeCycle.inseminationDate);
+      insDate.setHours(0, 0, 0, 0);
+      const dueDate = new Date(activeCycle.dueDate);
+      dueDate.setHours(0, 0, 0, 0);
+
+      const daysToParto = differenceInDays(dueDate, today);
+      const daysToInsemination = differenceInDays(insDate, today);
+      const daysSinceStart = differenceInDays(today, startDate);
+
+      // 1. Ciclo Concluído
+      if (daysToParto < 0) {
+        // Verificar se teve parto/desmame
+        const latestSowData = activeCycle.sows.find(s => s.id === sow.id);
+        if (latestSowData?.farrowing?.weaningDate) {
+          return { label: 'Desmamada', dotColor: 'bg-amber-500', textColor: 'text-amber-600', dateLabel: 'Ciclo concluído' };
+        }
+        if (latestSowData?.farrowing?.outcome === 'Nascimento') {
+          return { label: 'Lactante', dotColor: 'bg-blue-500', textColor: 'text-blue-600', dateLabel: 'Amamentando' };
+        }
+        return { label: 'Ciclo Concluído', dotColor: 'bg-slate-400', textColor: 'text-slate-500', dateLabel: 'Concluído' };
+      }
+
+      // 2. Parto Próximo (até 3 dias) ou Dia do Parto
+      if (daysToParto <= 3 && daysToParto >= 0) {
+        return {
+          label: daysToParto === 0 ? 'Dia do Parto!' : 'Parto Próximo',
+          dotColor: 'bg-rose-500 animate-bounce',
+          textColor: 'text-rose-600',
+          dateLabel: daysToParto === 0 ? 'HOJE' : `Em ${daysToParto} dias (${formatDate(dueDate)})`
+        };
+      }
+
+      // 3. Em Gestação (já passou a inseminação, falta mais de 3 dias para o parto)
+      if (daysToInsemination < 0) {
+        return {
+          label: 'Gestante',
+          dotColor: 'bg-emerald-500',
+          textColor: 'text-emerald-600',
+          dateLabel: `Em gestação • Parto em ${daysToParto} dias`
+        };
+      }
+
+      // 4. Dia da Inseminação
+      if (daysToInsemination === 0) {
+        return {
+          label: 'Dia da Inseminação!',
+          dotColor: 'bg-amber-500 animate-bounce',
+          textColor: 'text-amber-700',
+          dateLabel: 'HOJE'
+        };
+      }
+
+      // 5. Preparo para Inseminação (5 dias antes)
+      if (daysToInsemination <= 5 && daysToInsemination > 0) {
+        return {
+          label: 'Preparo p/ Inseminação',
+          dotColor: 'bg-amber-500',
+          textColor: 'text-amber-600',
+          dateLabel: `IA em ${daysToInsemination} dias (${formatDate(insDate)})`
+        };
+      }
+
+      // 6. Hormônio (do start date até antes dos 5 últimos dias da IA)
+      if (daysSinceStart >= 0 && daysToInsemination > 5) {
+        const daysOfHormone = Math.min(18, daysSinceStart + 1);
+        return {
+          label: `Hormônio (Dia ${daysOfHormone})`,
+          dotColor: 'bg-indigo-600',
+          textColor: 'text-indigo-700',
+          dateLabel: `IA em ${daysToInsemination} dias`
+        };
+      }
+
+      // 7. Aguardando Início
+      return {
+        label: 'Aguardando Início',
+        dotColor: 'bg-emerald-500',
+        textColor: 'text-emerald-600',
+        dateLabel: `Início em ${Math.abs(daysSinceStart)} dias`
+      };
     }
+
+    // Sem ciclo ativo — lógica original de previsão de cio
     if (sow.status === 'Lactante') {
       return { label: 'Lactante', dotColor: 'bg-blue-500', textColor: 'text-blue-600', dateLabel: 'Amamentando' };
     }
@@ -506,8 +595,6 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
       baseDate = parseISO(sow.lastHeatDate);
     } else if (sow.farrowing?.actualDate) {
       baseDate = parseISO(sow.farrowing.actualDate);
-      // Se o último evento foi um nascimento mas não desmamou, não prevemos cio estral padrão ainda, 
-      // mas no PROGENE tratamos ciclos de 21 dias se falhar.
     }
 
     if (!baseDate) return { label: 'Vazia', dotColor: 'bg-slate-300', textColor: 'text-slate-400', dateLabel: 'Inicie um Ciclo' };
@@ -886,15 +973,6 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
                               </div>
                               <h3 className="text-2xl font-black uppercase tracking-tight italic text-slate-800">Matrizes Oficiais</h3>
                             </div>
-                            <button
-                              onClick={() => {
-                                setPreSelectedSows([]);
-                                setIsAddingCycle(true);
-                              }}
-                              className="bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-700 hover:to-cyan-600 text-white px-8 py-3.5 rounded-2xl text-xs font-black uppercase tracking-widest flex items-center justify-center gap-2 transition-all shadow-lg shadow-blue-500/30 hover:shadow-cyan-500/40 hover:-translate-y-0.5"
-                            >
-                              <Plus size={18} /> Novo Ciclo Gestacional
-                            </button>
                           </header>
 
                           <div className="p-8 bg-slate-50/50 backdrop-blur-sm border-b border-slate-200/50">
