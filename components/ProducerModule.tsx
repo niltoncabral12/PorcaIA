@@ -533,7 +533,7 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
       // 3. Em Gestação (já passou a inseminação, falta mais de 3 dias para o parto)
       if (daysToInsemination < 0) {
         return {
-          label: 'Gestante',
+          label: 'Em Gestação',
           dotColor: 'bg-emerald-500',
           textColor: 'text-emerald-600',
           dateLabel: `Em gestação • Parto em ${daysToParto} dias`
@@ -1240,34 +1240,16 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
                       </div>
                     )}
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-10 pt-10 border-t border-slate-50">
+                    <div className="flex items-center justify-center mt-10 pt-10 border-t border-slate-50">
                       <button
                         onClick={() => onUpdateState({ activeProducerId: selectedProducer.id })}
-                        className={`p-6 rounded-3xl border-2 transition-all flex flex-col items-start ${state.activeProducerId === selectedProducer.id
+                        className={`p-6 rounded-3xl border-2 transition-all flex flex-col items-center min-w-[300px] ${state.activeProducerId === selectedProducer.id
                           ? 'bg-blue-600 border-blue-600 text-white shadow-lg shadow-blue-500/20'
                           : 'bg-white border-slate-100 text-slate-400 hover:border-blue-200'
                           }`}
                       >
                         <p className={`text-[10px] font-black uppercase tracking-widest mb-1 ${state.activeProducerId === selectedProducer.id ? 'text-white/60' : 'text-slate-400'}`}>Produtor Atual</p>
                         <p className="text-xl font-black">{state.activeProducerId === selectedProducer.id ? 'Selecionado' : 'Selecionar'}</p>
-                      </button>
-                      <button
-                        onClick={() => {
-                          onUpdateState({
-                            activeProducerId: selectedProducer.id,
-                            property: {
-                              ownerName: selectedProducer.name,
-                              contact: selectedProducer.contact,
-                              location: selectedProducer.location
-                            }
-                          });
-                          // We need a way to trigger the wizard in App.tsx
-                          window.dispatchEvent(new CustomEvent('start-wizard', { detail: selectedProducer }));
-                        }}
-                        className="p-6 rounded-3xl bg-[#0f172a] text-white shadow-xl shadow-slate-900/20 flex flex-col items-start hover:bg-slate-800 transition-all"
-                      >
-                        <p className="text-[10px] font-black uppercase tracking-widest mb-1 text-white/40">Ação Rápida</p>
-                        <p className="text-xl font-black flex items-center gap-2">Novo Ciclo <ArrowRight size={20} /></p>
                       </button>
                     </div>
                   </>
@@ -1711,8 +1693,15 @@ const SowPerformanceCard = ({ sow, onClose, settings, onStartCycle, cycles }: { 
     >
       <header className="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 p-8 text-white relative">
         <div className="absolute inset-0 opacity-10 bg-[url('https://www.transparenttextures.com/patterns/carbon-fibre.png')] mix-blend-overlay"></div>
-        <button onClick={onClose} className="absolute top-6 right-6 p-2 hover:bg-white/20 rounded-xl transition-all z-10 backdrop-blur-md">
-          <X size={20} />
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            onClose();
+          }}
+          className="absolute top-6 right-6 p-2 hover:bg-white/20 rounded-xl transition-all z-[100] backdrop-blur-md cursor-pointer group"
+          title="Fechar Dossiê"
+        >
+          <X size={20} className="text-white group-hover:scale-110 transition-transform" />
         </button>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6 relative z-10">
           <div className="flex items-center gap-6">
@@ -1904,15 +1893,6 @@ const SowPerformanceCard = ({ sow, onClose, settings, onStartCycle, cycles }: { 
           </div>
         </section>
       </div >
-
-      <footer className="p-8 bg-slate-50 border-t border-slate-100">
-        <button
-          onClick={() => onStartCycle(sow)}
-          className="w-full py-5 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl font-black uppercase tracking-widest text-xs shadow-xl shadow-blue-500/20 transition-all active:scale-95 flex items-center justify-center gap-3"
-        >
-          <RefreshCcw size={20} /> Adicionar Novo Ciclo Reprodutivo
-        </button>
-      </footer>
     </motion.div >
   );
 };
