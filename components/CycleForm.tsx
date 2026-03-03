@@ -47,13 +47,16 @@ const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, ini
   });
   const [observations, setObservations] = useState(initialData?.observations || '');
 
-  const [semenTraceability, setSemenTraceability] = useState<SemenTraceability>(initialData?.semenTraceability || {
-    companyName: '',
-    boarId: '',
-    batch: '',
-    collectionDate: '',
-    utilityDate: ''
+  const [semenTraceabilityMap, setSemenTraceabilityMap] = useState<Record<string, SemenTraceability>>(() => {
+    if (initialData?.semenTraceabilityMap) return initialData.semenTraceabilityMap;
+    if (initialData?.semenTraceability) {
+      const firstBreed = initialData.sows[0]?.boarBreed || 'Geral';
+      return { [firstBreed]: initialData.semenTraceability };
+    }
+    return {};
   });
+
+
 
   const [inseminationDate, setInseminationDate] = useState(() => {
     if (initialData?.startDate) {
@@ -112,6 +115,15 @@ const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, ini
     return 1;
   });
 
+  const activeBoarBreeds = useMemo(() => {
+    const breeds = sows.map(s => s.boarBreed).filter(Boolean);
+    // Se não houver porcas na tabela mas houver uma configuração de lote, usamos essa raça
+    if (breeds.length === 0 && batchBoarBreed) {
+      return [batchBoarBreed];
+    }
+    return Array.from(new Set(breeds));
+  }, [sows, batchBoarBreed]);
+
   const [showBatchModal, setShowBatchModal] = useState(false);
   const [showProducerSowsModal, setShowProducerSowsModal] = useState(false);
   const [tempBatchData, setTempBatchData] = useState<{ id: string, breed: string, boarBreed: string, category: 'Nulípara' | 'Primípara' | 'Multípara' }[]>([]);
@@ -150,35 +162,58 @@ const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, ini
     setShowBatchModal(true);
   };
 
-  // Efeito para vincular rastreabilidade ao selecionar raça/reprodutor
+  // Efeito para vincular rastreabilidade ao selecionar raça/reprodutor para CADA raça ativa
   useEffect(() => {
-    // Only auto-fill if we are creating a new cycle (no initialData)
-    // or if we have initialData but it's a "fresh" selection
-    if (!initialData && batchBoarBreed) {
+    if (initialData) return; // Não auto-preencher ao editar ciclo existente, respeitar o que já foi salvo
+
+    activeBoarBreeds.forEach(breed => {
+      // Se já tiver dados para esta raça no mapa, não sobrescrever (a menos que seja a primeira vez)
+      if (semenTraceabilityMap[breed] && semenTraceabilityMap[breed].companyName) return;
+
       // 1. Tentar encontrar nos reprodutores oficiais do produtor atual
-      const producerBoar = currentProducer?.boars?.find(b => b.breed === batchBoarBreed || b.id === batchBoarBreed);
+      const producerBoar = currentProducer?.boars?.find(b => b.breed === breed || b.id === breed);
 
       if (producerBoar && (producerBoar.companyName || producerBoar.batch)) {
-        setSemenTraceability({
-          companyName: producerBoar.companyName || '',
-          boarId: producerBoar.id || '',
-          batch: producerBoar.batch || '',
-          collectionDate: producerBoar.collectionDate || '',
-          utilityDate: producerBoar.utilityDate || ''
-        });
+        setSemenTraceabilityMap(prev => ({
+          ...prev,
+          [breed]: {
+            companyName: producerBoar.companyName || '',
+            boarId: producerBoar.id || '',
+            batch: producerBoar.batch || '',
+            collectionDate: producerBoar.collectionDate || '',
+            utilityDate: producerBoar.utilityDate || ''
+          }
+        }));
         return;
       }
 
       // 2. Fallback: Procurar no histórico global de ciclos por esta raça
       const lastCycle = [...existingCycles]
         .sort((a, b) => new Date(b.startDate).getTime() - new Date(a.startDate).getTime())
-        .find(c => (c.sows.some(s => s.boarBreed === batchBoarBreed) || c.semenTraceability?.boarId === batchBoarBreed) && c.semenTraceability);
+        .find(c => (c.sows.some(s => s.boarBreed === breed) || c.semenTraceability?.boarId === breed || (c.semenTraceabilityMap && c.semenTraceabilityMap[breed])) && (c.semenTraceability || c.semenTraceabilityMap?.[breed]));
 
-      if (lastCycle?.semenTraceability) {
-        setSemenTraceability(lastCycle.semenTraceability);
+      const traceabilityData = lastCycle?.semenTraceabilityMap?.[breed] || lastCycle?.semenTraceability;
+
+      if (traceabilityData) {
+        setSemenTraceabilityMap(prev => ({
+          ...prev,
+          [breed]: traceabilityData
+        }));
+      } else {
+        // Inicializar com campos vazios se não encontrar nada
+        setSemenTraceabilityMap(prev => ({
+          ...prev,
+          [breed]: prev[breed] || {
+            companyName: '',
+            boarId: '',
+            batch: '',
+            collectionDate: '',
+            utilityDate: ''
+          }
+        }));
       }
-    }
-  }, [batchBoarBreed, currentProducer, existingCycles, initialData]);
+    });
+  }, [activeBoarBreeds, currentProducer, existingCycles, initialData]);
 
   const isIdInUse = (id: string, excludeCurrentFormIndex?: number) => {
     const trimmedId = id.trim();
@@ -327,9 +362,9 @@ const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, ini
       dueDate,
       property,
       observations: observations.trim() || undefined,
-      semenTraceability: (semenTraceability.companyName || semenTraceability.boarId || semenTraceability.batch || semenTraceability.collectionDate || semenTraceability.utilityDate)
-        ? semenTraceability
-        : undefined,
+      semenTraceabilityMap: Object.keys(semenTraceabilityMap).length > 0 ? semenTraceabilityMap : undefined,
+      // Fallback para versões anteriores que esperam um objeto único
+      semenTraceability: activeBoarBreeds.length > 0 ? semenTraceabilityMap[activeBoarBreeds[0]] : undefined,
       status: initialData?.status || 'active'
     };
 
@@ -593,112 +628,116 @@ const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, ini
               </thead>
               <tbody className="divide-y divide-slate-50">
                 <AnimatePresence>
-                  {sows.map((sow, idx) => (
-                    <motion.tr
-                      key={idx}
-                      initial={{ opacity: 0, x: -10 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      exit={{ opacity: 0, x: 10 }}
-                      className="group hover:bg-slate-50/50 transition-colors"
-                    >
-                      <td className="py-4 px-8">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center text-blue-600 font-black">
-                            <PiggyBank size={18} />
+                  {sows.map((sow, idx) => {
+                    const isRegistered = currentProducer?.sows.some(ps => ps.id === sow.id);
+                    return (
+                      <motion.tr
+                        key={idx}
+                        initial={{ opacity: 0, x: -10 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        exit={{ opacity: 0, x: 10 }}
+                        className="group hover:bg-slate-50/50 transition-colors"
+                      >
+                        <td className="py-4 px-8">
+                          <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center text-blue-600 font-black">
+                              <PiggyBank size={18} />
+                            </div>
+                            <span className="font-black text-slate-800 text-lg">#{sow.id}</span>
                           </div>
-                          <span className="font-black text-slate-800 text-lg">#{sow.id}</span>
-                        </div>
-                      </td>
-                      <td className="py-4 px-8">
-                        <select
-                          className="bg-transparent border-none text-sm font-bold text-slate-600 focus:ring-0 cursor-pointer"
-                          value={sow.breed}
-                          onChange={e => {
-                            const updated = [...sows];
-                            updated[idx].breed = e.target.value;
-                            setSows(updated);
-                          }}
-                        >
-                          {settings.sowBreeds.map(b => <option key={b} value={b}>{b}</option>)}
-                        </select>
-                      </td>
-                      <td className="py-4 px-8">
-                        <select
-                          className="bg-transparent border-none text-[10px] font-black uppercase focus:ring-0 cursor-pointer text-blue-600"
-                          value={sow.category}
-                          onChange={e => {
-                            const newCat = e.target.value as 'Nulípara' | 'Multípara';
-                            const updated = [...sows];
-                            updated[idx].category = newCat;
-                            // Regra: Nulípara é sempre 1º parto. Multípara deve ser >= 2.
-                            if (newCat === 'Nulípara') {
-                              updated[idx].parity = 1;
-                            } else if ((updated[idx].parity || 0) <= 1) {
-                              updated[idx].parity = 2;
-                            }
-                            setSows(updated);
-                          }}
-                        >
-                          {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
-                        </select>
-                      </td>
-                      <td className="py-4 px-8">
-                        <input
-                          type="number"
-                          min={sow.category === 'Nulípara' ? 1 : 2}
-                          max={10}
-                          readOnly={sow.category === 'Nulípara'}
-                          className={`bg-transparent border border-transparent hover:border-slate-200 focus:border-blue-600 focus:bg-white px-3 py-1.5 rounded-lg w-16 font-black text-slate-800 outline-none transition-all ${sow.category === 'Nulípara' ? 'opacity-50' : ''}`}
-                          value={sow.parity || (sow.category === 'Nulípara' ? 1 : 2)}
-                          onChange={e => {
-                            const val = parseInt(e.target.value);
-                            const updated = [...sows];
-                            // Limitar entre 2 e 10 para multíparas
-                            if (sow.category === 'Multípara') {
-                              updated[idx].parity = Math.max(2, Math.min(10, val || 2));
-                            } else {
-                              updated[idx].parity = 1;
-                            }
-                            setSows(updated);
-                          }}
-                        />
-                      </td>
-                      <td className="py-4 px-8">
-                        <select
-                          className="bg-transparent border-none text-sm font-black text-slate-800 focus:ring-0 cursor-pointer"
-                          value={sow.boarBreed}
-                          onChange={e => {
-                            const updated = [...sows];
-                            updated[idx].boarBreed = e.target.value;
-                            setSows(updated);
-                          }}
-                        >
-                          {currentProducer?.boars && currentProducer.boars.length > 0 ? (
-                            <>
-                              <optgroup label="Reprodutores do Produtor">
-                                {currentProducer.boars.map(b => (
-                                  <option key={b.id} value={b.breed}>#{b.id} - {b.breed}</option>
-                                ))}
-                              </optgroup>
-                              <optgroup label="Catálogo Geral">
-                                {settings.boarBreeds.map(b => <option key={b} value={b}>{b}</option>)}
-                              </optgroup>
-                            </>
-                          ) : (
-                            settings.boarBreeds.map(b => <option key={b} value={b}>{b}</option>)
-                          )}
-                        </select>
-                      </td>
-                      <td className="py-4 px-8 text-right">
-                        <button
-                          onClick={() => removeSow(idx)}
-                          className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-300 hover:bg-rose-50 hover:text-rose-600 transition-all"
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      </td>
-                    </motion.tr>
-                  ))}
+                        </td>
+                        <td className="py-4 px-8">
+                          <select
+                            className={`bg-transparent border-none text-sm font-bold text-slate-600 focus:ring-0 ${isRegistered ? 'cursor-default' : 'cursor-pointer'}`}
+                            value={sow.breed}
+                            disabled={isRegistered}
+                            onChange={e => {
+                              const updated = [...sows];
+                              updated[idx].breed = e.target.value;
+                              setSows(updated);
+                            }}
+                          >
+                            {settings.sowBreeds.map(b => <option key={b} value={b}>{b}</option>)}
+                          </select>
+                        </td>
+                        <td className="py-4 px-8">
+                          <select
+                            className={`bg-transparent border-none text-[10px] font-black uppercase focus:ring-0 text-blue-600 ${isRegistered ? 'cursor-default' : 'cursor-pointer'}`}
+                            value={sow.category}
+                            disabled={isRegistered}
+                            onChange={e => {
+                              const newCat = e.target.value as 'Nulípara' | 'Multípara';
+                              const updated = [...sows];
+                              updated[idx].category = newCat;
+                              if (newCat === 'Nulípara') {
+                                updated[idx].parity = 1;
+                              } else if ((updated[idx].parity || 0) <= 1) {
+                                updated[idx].parity = 2;
+                              }
+                              setSows(updated);
+                            }}
+                          >
+                            {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                          </select>
+                        </td>
+                        <td className="py-4 px-8">
+                          <input
+                            type="number"
+                            min={sow.category === 'Nulípara' ? 1 : 2}
+                            max={10}
+                            readOnly={sow.category === 'Nulípara'}
+                            className={`bg-transparent border border-transparent hover:border-slate-200 focus:border-blue-600 focus:bg-white px-3 py-1.5 rounded-lg w-16 font-black text-slate-800 outline-none transition-all ${sow.category === 'Nulípara' ? 'opacity-50' : ''}`}
+                            value={sow.parity || (sow.category === 'Nulípara' ? 1 : 2)}
+                            onChange={e => {
+                              const val = parseInt(e.target.value);
+                              const updated = [...sows];
+                              // Limitar entre 2 e 10 para multíparas
+                              if (sow.category === 'Multípara') {
+                                updated[idx].parity = Math.max(2, Math.min(10, val || 2));
+                              } else {
+                                updated[idx].parity = 1;
+                              }
+                              setSows(updated);
+                            }}
+                          />
+                        </td>
+                        <td className="py-4 px-8">
+                          <select
+                            className="bg-transparent border-none text-sm font-black text-slate-800 focus:ring-0 cursor-pointer"
+                            value={sow.boarBreed}
+                            onChange={e => {
+                              const updated = [...sows];
+                              updated[idx].boarBreed = e.target.value;
+                              setSows(updated);
+                            }}
+                          >
+                            {currentProducer?.boars && currentProducer.boars.length > 0 ? (
+                              <>
+                                <optgroup label="Reprodutores do Produtor">
+                                  {currentProducer.boars.map(b => (
+                                    <option key={b.id} value={b.breed}>#{b.id} - {b.breed}</option>
+                                  ))}
+                                </optgroup>
+                                <optgroup label="Catálogo Geral">
+                                  {settings.boarBreeds.map(b => <option key={b} value={b}>{b}</option>)}
+                                </optgroup>
+                              </>
+                            ) : (
+                              settings.boarBreeds.map(b => <option key={b} value={b}>{b}</option>)
+                            )}
+                          </select>
+                        </td>
+                        <td className="py-4 px-8 text-right">
+                          <button
+                            onClick={() => removeSow(idx)}
+                            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-300 hover:bg-rose-50 hover:text-rose-600 transition-all"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </td>
+                      </motion.tr>
+                    );
+                  })}
                 </AnimatePresence>
                 {sows.length === 0 && (
                   <tr>
@@ -716,74 +755,107 @@ const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, ini
         </div>
       </motion.section>
 
-      {/* 3. Rastreabilidade do Sémen */}
-      <motion.section
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.15 }}
-        className="bg-white rounded-[2.5rem] p-8 shadow-sm border border-slate-100"
-      >
-        <h3 className="text-xl font-black text-slate-800 mb-6 flex items-center gap-3 italic uppercase tracking-tight">
-          <RefreshCcw className="text-blue-600" size={24} />
-          Rastreabilidade do Sémen
-        </h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          <div className="space-y-2">
-            <label className="text-[10px] text-slate-400 font-black uppercase tracking-widest ml-1">Nome da Empresa</label>
-            <input
-              type="text"
-              className="w-full px-6 py-4 rounded-2xl border border-slate-200 font-bold text-slate-700 focus:ring-2 focus:ring-blue-600 outline-none transition-all bg-slate-50"
-              placeholder="Ex: Topigs Norsvin"
-              value={semenTraceability.companyName}
-              onChange={e => setSemenTraceability({ ...semenTraceability, companyName: e.target.value })}
-            />
-          </div>
-          <div className="space-y-2">
-            <label className="text-[10px] text-slate-400 font-black uppercase tracking-widest ml-1">ID do Varrasco</label>
-            <input
-              type="text"
-              className="w-full px-6 py-4 rounded-2xl border border-slate-200 font-bold text-slate-700 focus:ring-2 focus:ring-blue-600 outline-none transition-all bg-slate-50"
-              placeholder="Ex: V-202"
-              value={semenTraceability.boarId}
-              onChange={e => setSemenTraceability({ ...semenTraceability, boarId: e.target.value })}
-            />
-          </div>
-          <div className="space-y-2">
-            <label className="text-[10px] text-slate-400 font-black uppercase tracking-widest ml-1">Lote</label>
-            <input
-              type="text"
-              className="w-full px-6 py-4 rounded-2xl border border-slate-200 font-bold text-slate-700 focus:ring-2 focus:ring-blue-600 outline-none transition-all bg-slate-50"
-              placeholder="Ex: L-2024-001"
-              value={semenTraceability.batch}
-              onChange={e => setSemenTraceability({ ...semenTraceability, batch: e.target.value })}
-            />
-          </div>
-          <div className="space-y-2">
-            <label className="text-[10px] text-slate-400 font-black uppercase tracking-widest ml-1">Data de Recolha</label>
-            <div className="relative">
-              <Calendar className="absolute left-6 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
-              <input
-                type="date"
-                className="w-full pl-14 pr-6 py-4 rounded-2xl border border-slate-200 font-bold text-slate-700 focus:ring-2 focus:ring-blue-600 outline-none transition-all bg-slate-50"
-                value={semenTraceability.collectionDate}
-                onChange={e => setSemenTraceability({ ...semenTraceability, collectionDate: e.target.value })}
-              />
-            </div>
-          </div>
-          <div className="space-y-2">
-            <label className="text-[10px] text-slate-400 font-black uppercase tracking-widest ml-1">Data de Utilidade</label>
-            <div className="relative">
-              <Calendar className="absolute left-6 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
-              <input
-                type="date"
-                className="w-full pl-14 pr-6 py-4 rounded-2xl border border-slate-200 font-bold text-slate-700 focus:ring-2 focus:ring-blue-600 outline-none transition-all bg-slate-50"
-                value={semenTraceability.utilityDate}
-                onChange={e => setSemenTraceability({ ...semenTraceability, utilityDate: e.target.value })}
-              />
-            </div>
-          </div>
-        </div>
-      </motion.section>
+      {/* 3. Rastreabilidade do Sémen (Dinâmica por Raça) */}
+      <AnimatePresence>
+        {activeBoarBreeds.map((breed, bIdx) => {
+          const data = semenTraceabilityMap[breed] || { companyName: '', boarId: '', batch: '', collectionDate: '', utilityDate: '' };
+          return (
+            <motion.section
+              key={breed}
+              initial={{ opacity: 0, x: -20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 20 }}
+              className="bg-white rounded-[2.5rem] p-8 shadow-sm border border-slate-100 mb-6 last:mb-0 overflow-hidden relative"
+            >
+              <div className="absolute right-0 top-0 w-32 h-32 bg-blue-50/30 rounded-full -mr-16 -mt-16 blur-3xl pointer-events-none" />
+
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 bg-blue-600 rounded-2xl flex items-center justify-center text-white shadow-lg shadow-blue-500/20">
+                    <RefreshCcw size={24} />
+                  </div>
+                  <div>
+                    <h3 className="text-xl font-black text-slate-800 italic uppercase tracking-tight">Rastreabilidade do Sémen</h3>
+                    <p className="text-[10px] font-black text-blue-600 uppercase tracking-widest mt-1">Vinculado à Raça: <span className="bg-blue-50 px-2 py-0.5 rounded-md">{breed}</span></p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 relative z-10">
+                <div className="space-y-2">
+                  <label className="text-[10px] text-slate-400 font-black uppercase tracking-widest ml-1">Nome da Empresa</label>
+                  <input
+                    type="text"
+                    className="w-full px-6 py-4 rounded-2xl border border-slate-200 font-bold text-slate-700 focus:ring-2 focus:ring-blue-600 outline-none transition-all bg-slate-50 shadow-sm"
+                    placeholder="Ex: Topigs Norsvin"
+                    value={data.companyName}
+                    onChange={e => setSemenTraceabilityMap({
+                      ...semenTraceabilityMap,
+                      [breed]: { ...data, companyName: e.target.value }
+                    })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-[10px] text-slate-400 font-black uppercase tracking-widest ml-1">ID do Varrasco</label>
+                  <input
+                    type="text"
+                    className="w-full px-6 py-4 rounded-2xl border border-slate-200 font-bold text-slate-700 focus:ring-2 focus:ring-blue-600 outline-none transition-all bg-slate-50 shadow-sm"
+                    placeholder="Ex: V-202"
+                    value={data.boarId}
+                    onChange={e => setSemenTraceabilityMap({
+                      ...semenTraceabilityMap,
+                      [breed]: { ...data, boarId: e.target.value }
+                    })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-[10px] text-slate-400 font-black uppercase tracking-widest ml-1">Lote</label>
+                  <input
+                    type="text"
+                    className="w-full px-6 py-4 rounded-2xl border border-slate-200 font-bold text-slate-700 focus:ring-2 focus:ring-blue-600 outline-none transition-all bg-slate-50 shadow-sm"
+                    placeholder="Ex: L-2024-001"
+                    value={data.batch}
+                    onChange={e => setSemenTraceabilityMap({
+                      ...semenTraceabilityMap,
+                      [breed]: { ...data, batch: e.target.value }
+                    })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-[10px] text-slate-400 font-black uppercase tracking-widest ml-1">Data de Recolha</label>
+                  <div className="relative">
+                    <Calendar className="absolute left-6 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
+                    <input
+                      type="date"
+                      className="w-full pl-14 pr-6 py-4 rounded-2xl border border-slate-200 font-bold text-slate-700 focus:ring-2 focus:ring-blue-600 outline-none transition-all bg-slate-50 shadow-sm"
+                      value={data.collectionDate}
+                      onChange={e => setSemenTraceabilityMap({
+                        ...semenTraceabilityMap,
+                        [breed]: { ...data, collectionDate: e.target.value }
+                      })}
+                    />
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <label className="text-[10px] text-slate-400 font-black uppercase tracking-widest ml-1">Data de Utilidade</label>
+                  <div className="relative">
+                    <Calendar className="absolute left-6 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
+                    <input
+                      type="date"
+                      className="w-full pl-14 pr-6 py-4 rounded-2xl border border-slate-200 font-bold text-slate-700 focus:ring-2 focus:ring-blue-600 outline-none transition-all bg-slate-50 shadow-sm"
+                      value={data.utilityDate}
+                      onChange={e => setSemenTraceabilityMap({
+                        ...semenTraceabilityMap,
+                        [breed]: { ...data, utilityDate: e.target.value }
+                      })}
+                    />
+                  </div>
+                </div>
+              </div>
+            </motion.section>
+          );
+        })}
+      </AnimatePresence>
 
       {/* 4. Observações */}
       <motion.section

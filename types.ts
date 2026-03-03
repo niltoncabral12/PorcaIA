@@ -216,6 +216,7 @@ export interface ReproductiveCycle {
   observations?: string;
   receipt?: ReceiptData;
   semenTraceability?: SemenTraceability;
+  semenTraceabilityMap?: Record<string, SemenTraceability>; // Mapeamento Raça -> Dados de Rastreabilidade
   status: 'active' | 'completed';
 
   // Tabela Ciclos Reprodutivos (Detalhamento)

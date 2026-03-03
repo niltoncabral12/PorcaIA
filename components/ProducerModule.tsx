@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { AppState, Producer, SowData, ReproductiveCycle } from '../types';
+import { AppState, Producer, SowData, ReproductiveCycle, BoarData } from '../types';
 import { getCyclesByProducer } from '../services/storage';
 const CycleForm = React.lazy(() => import('./CycleForm'));
 import {
@@ -48,6 +48,125 @@ const getInverseMetricColor = (val: number, good: number, warn: number) => {
   if (val <= good) return 'text-emerald-400';
   if (val <= warn) return 'text-amber-400';
   return 'text-rose-400';
+};
+
+const getSowStatusInfo = (sow: SowData, cycles: ReproductiveCycle[], settings: any) => {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const sowActiveCycles = cycles
+    .filter(c => c.sows.some(s => s.id === sow.id))
+    .sort((a, b) => new Date(b.startDate).getTime() - new Date(a.startDate).getTime());
+  const activeCycle = sowActiveCycles[0];
+
+  if (activeCycle) {
+    const startDate = new Date(activeCycle.startDate);
+    startDate.setHours(0, 0, 0, 0);
+    const insDate = new Date(activeCycle.inseminationDate);
+    insDate.setHours(0, 0, 0, 0);
+    const dueDate = new Date(activeCycle.dueDate);
+    dueDate.setHours(0, 0, 0, 0);
+
+    const daysToParto = differenceInDays(dueDate, today);
+    const daysToInsemination = differenceInDays(insDate, today);
+    const daysSinceStart = differenceInDays(today, startDate);
+
+    if (daysToParto < 0) {
+      const latestSowData = activeCycle.sows.find(s => s.id === sow.id);
+      if (latestSowData?.farrowing?.weaningDate) {
+        return { label: 'Desmamada', dotColor: 'bg-amber-500', textColor: 'text-amber-600', dateLabel: 'Ciclo concluído' };
+      }
+      if (latestSowData?.farrowing?.outcome === 'Nascimento') {
+        return { label: 'Lactante', dotColor: 'bg-blue-500', textColor: 'text-blue-600', dateLabel: 'Amamentando' };
+      }
+      return { label: 'Ciclo Concluído', dotColor: 'bg-slate-400', textColor: 'text-slate-500', dateLabel: 'Concluído' };
+    }
+
+    if (daysToParto <= 3 && daysToParto >= 0) {
+      return {
+        label: daysToParto === 0 ? 'Dia do Parto!' : 'Parto Próximo',
+        dotColor: 'bg-rose-500 animate-bounce',
+        textColor: 'text-rose-600',
+        dateLabel: daysToParto === 0 ? 'HOJE' : `Em ${daysToParto} dias (${formatDate(dueDate)})`
+      };
+    }
+
+    if (daysToInsemination < 0) {
+      return {
+        label: 'Em Gestação',
+        dotColor: 'bg-emerald-500',
+        textColor: 'text-emerald-600',
+        dateLabel: `Em gestação • Parto em ${daysToParto} dias`
+      };
+    }
+
+    if (daysToInsemination === 0) {
+      return {
+        label: 'Dia da Inseminação!',
+        dotColor: 'bg-amber-500 animate-bounce',
+        textColor: 'text-amber-700',
+        dateLabel: 'HOJE'
+      };
+    }
+
+    if (daysToInsemination <= 5 && daysToInsemination > 0) {
+      return {
+        label: 'Preparo p/ Inseminação',
+        dotColor: 'bg-amber-500',
+        textColor: 'text-amber-600',
+        dateLabel: `IA em ${daysToInsemination} dias (${formatDate(insDate)})`
+      };
+    }
+
+    if (daysSinceStart >= 0 && daysToInsemination > 5) {
+      const daysOfHormone = Math.min(18, daysSinceStart + 1);
+      return {
+        label: `Hormônio (Dia ${daysOfHormone})`,
+        dotColor: 'bg-indigo-600',
+        textColor: 'text-indigo-700',
+        dateLabel: `IA em ${daysToInsemination} dias`
+      };
+    }
+
+    return {
+      label: 'Aguardando Início',
+      dotColor: 'bg-emerald-500',
+      textColor: 'text-emerald-600',
+      dateLabel: `Início em ${Math.abs(daysSinceStart)} dias`
+    };
+  }
+
+  if (sow.status === 'Lactante') {
+    return { label: 'Lactante', dotColor: 'bg-blue-500', textColor: 'text-blue-600', dateLabel: 'Amamentando' };
+  }
+
+  let baseDate: Date | null = null;
+  let type: 'desmame' | 'estral' = 'estral';
+
+  if (sow.lastWeaningDate) {
+    baseDate = parseISO(sow.lastWeaningDate);
+    type = 'desmame';
+  } else if (sow.lastHeatDate) {
+    baseDate = parseISO(sow.lastHeatDate);
+  } else if (sow.farrowing?.actualDate) {
+    baseDate = parseISO(sow.farrowing.actualDate);
+  }
+
+  if (!baseDate) return { label: 'Vazia', dotColor: 'bg-slate-300', textColor: 'text-slate-400', dateLabel: 'Inicie um Ciclo' };
+
+  const nextHeat = type === 'desmame'
+    ? addDays(baseDate, (settings.heatIntervalMin + settings.heatIntervalMax) / 2)
+    : addDays(baseDate, settings.estrousCycleDays);
+
+  const diff = differenceInDays(nextHeat, today);
+  const isLate = diff < 0;
+
+  return {
+    label: isLate ? 'Cio Atrasado' : 'Previsão de Cio',
+    dotColor: isLate ? 'bg-rose-500 animate-bounce' : diff <= 2 ? 'bg-amber-500' : 'bg-blue-500',
+    textColor: isLate ? 'text-rose-600' : diff <= 2 ? 'text-amber-600' : 'text-blue-600',
+    dateLabel: isLate ? `${Math.abs(diff)} dias de atraso` : diff === 0 ? 'HOJE' : `Em ${diff} dias (${formatDate(nextHeat)})`
+  };
 };
 
 interface ProducerModuleProps {
@@ -479,7 +598,15 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
     let determinedStatus: SowData['status'] = 'Vazia';
     if (latestCycle) {
       if (latestCycle.status === 'active') {
-        determinedStatus = 'Gestante';
+        const insDate = latestCycle.inseminationDate ? new Date(latestCycle.inseminationDate) : null;
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+
+        if (insDate && today >= insDate) {
+          determinedStatus = 'Gestante';
+        } else {
+          determinedStatus = 'Vazia';
+        }
       }
       if (latestSowDataFromCycle?.farrowing?.outcome === 'Nascimento') {
         determinedStatus = 'Lactante';
@@ -498,137 +625,8 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
     };
   };
 
-  const getSowStatusInfo = (sow: SowData, settings: any) => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    // Buscar ciclo ativo vinculado a esta matriz para sincronizar com a Agenda
-    const sowActiveCycles = state.cycles
-      .filter(c => c.sows.some(s => s.id === sow.id))
-      .sort((a, b) => new Date(b.startDate).getTime() - new Date(a.startDate).getTime());
-    const activeCycle = sowActiveCycles[0];
-
-    if (activeCycle) {
-      const startDate = new Date(activeCycle.startDate);
-      startDate.setHours(0, 0, 0, 0);
-      const insDate = new Date(activeCycle.inseminationDate);
-      insDate.setHours(0, 0, 0, 0);
-      const dueDate = new Date(activeCycle.dueDate);
-      dueDate.setHours(0, 0, 0, 0);
-
-      const daysToParto = differenceInDays(dueDate, today);
-      const daysToInsemination = differenceInDays(insDate, today);
-      const daysSinceStart = differenceInDays(today, startDate);
-
-      // 1. Ciclo Concluído
-      if (daysToParto < 0) {
-        // Verificar se teve parto/desmame
-        const latestSowData = activeCycle.sows.find(s => s.id === sow.id);
-        if (latestSowData?.farrowing?.weaningDate) {
-          return { label: 'Desmamada', dotColor: 'bg-amber-500', textColor: 'text-amber-600', dateLabel: 'Ciclo concluído' };
-        }
-        if (latestSowData?.farrowing?.outcome === 'Nascimento') {
-          return { label: 'Lactante', dotColor: 'bg-blue-500', textColor: 'text-blue-600', dateLabel: 'Amamentando' };
-        }
-        return { label: 'Ciclo Concluído', dotColor: 'bg-slate-400', textColor: 'text-slate-500', dateLabel: 'Concluído' };
-      }
-
-      // 2. Parto Próximo (até 3 dias) ou Dia do Parto
-      if (daysToParto <= 3 && daysToParto >= 0) {
-        return {
-          label: daysToParto === 0 ? 'Dia do Parto!' : 'Parto Próximo',
-          dotColor: 'bg-rose-500 animate-bounce',
-          textColor: 'text-rose-600',
-          dateLabel: daysToParto === 0 ? 'HOJE' : `Em ${daysToParto} dias (${formatDate(dueDate)})`
-        };
-      }
-
-      // 3. Em Gestação (já passou a inseminação, falta mais de 3 dias para o parto)
-      if (daysToInsemination < 0) {
-        return {
-          label: 'Em Gestação',
-          dotColor: 'bg-emerald-500',
-          textColor: 'text-emerald-600',
-          dateLabel: `Em gestação • Parto em ${daysToParto} dias`
-        };
-      }
-
-      // 4. Dia da Inseminação
-      if (daysToInsemination === 0) {
-        return {
-          label: 'Dia da Inseminação!',
-          dotColor: 'bg-amber-500 animate-bounce',
-          textColor: 'text-amber-700',
-          dateLabel: 'HOJE'
-        };
-      }
-
-      // 5. Preparo para Inseminação (5 dias antes)
-      if (daysToInsemination <= 5 && daysToInsemination > 0) {
-        return {
-          label: 'Preparo p/ Inseminação',
-          dotColor: 'bg-amber-500',
-          textColor: 'text-amber-600',
-          dateLabel: `IA em ${daysToInsemination} dias (${formatDate(insDate)})`
-        };
-      }
-
-      // 6. Hormônio (do start date até antes dos 5 últimos dias da IA)
-      if (daysSinceStart >= 0 && daysToInsemination > 5) {
-        const daysOfHormone = Math.min(18, daysSinceStart + 1);
-        return {
-          label: `Hormônio (Dia ${daysOfHormone})`,
-          dotColor: 'bg-indigo-600',
-          textColor: 'text-indigo-700',
-          dateLabel: `IA em ${daysToInsemination} dias`
-        };
-      }
-
-      // 7. Aguardando Início
-      return {
-        label: 'Aguardando Início',
-        dotColor: 'bg-emerald-500',
-        textColor: 'text-emerald-600',
-        dateLabel: `Início em ${Math.abs(daysSinceStart)} dias`
-      };
-    }
-
-    // Sem ciclo ativo — lógica original de previsão de cio
-    if (sow.status === 'Lactante') {
-      return { label: 'Lactante', dotColor: 'bg-blue-500', textColor: 'text-blue-600', dateLabel: 'Amamentando' };
-    }
-
-    let baseDate: Date | null = null;
-    let type: 'desmame' | 'estral' = 'estral';
-
-    if (sow.lastWeaningDate) {
-      baseDate = parseISO(sow.lastWeaningDate);
-      type = 'desmame';
-    } else if (sow.lastHeatDate) {
-      baseDate = parseISO(sow.lastHeatDate);
-    } else if (sow.farrowing?.actualDate) {
-      baseDate = parseISO(sow.farrowing.actualDate);
-    }
-
-    if (!baseDate) return { label: 'Vazia', dotColor: 'bg-slate-300', textColor: 'text-slate-400', dateLabel: 'Inicie um Ciclo' };
-
-    const nextHeat = type === 'desmame'
-      ? addDays(baseDate, (settings.heatIntervalMin + settings.heatIntervalMax) / 2)
-      : addDays(baseDate, settings.estrousCycleDays);
-
-    const diff = differenceInDays(nextHeat, today);
-    const isLate = diff < 0;
-
-    return {
-      label: isLate ? 'Cio Atrasado' : 'Previsão de Cio',
-      dotColor: isLate ? 'bg-rose-500 animate-bounce' : diff <= 2 ? 'bg-amber-500' : 'bg-blue-500',
-      textColor: isLate ? 'text-rose-600' : diff <= 2 ? 'text-amber-600' : 'text-blue-600',
-      dateLabel: isLate ? `${Math.abs(diff)} dias de atraso` : diff === 0 ? 'HOJE' : `Em ${diff} dias (${formatDate(nextHeat)})`
-    };
-  };
-
   return (
-    <div className="space-y-8 animate-fade-in relative z-10">
+    <div className="space-y-8 animate-fade-in relative z-10" >
       {!selectedProducer ? (
         <div className="space-y-10">
           <header className="flex flex-col md:flex-row md:items-center justify-between gap-6 glass-card p-8 rounded-[2rem]">
@@ -1107,7 +1105,7 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
                               <tbody className="divide-y divide-slate-200/50">
                                 {selectedProducer.sows.map(sow => {
                                   const sowFull = getSowSummary(sow);
-                                  const statusInfo = getSowStatusInfo(sowFull, state.settings);
+                                  const statusInfo = getSowStatusInfo(sowFull, state.cycles, state.settings);
                                   const isSelected = (selectedSowIds || []).includes(sow.id);
                                   return (
                                     <tr key={sow.id} className={`hover:bg-white/60 transition-colors group ${isSelected ? 'bg-blue-50/50' : ''}`}>
@@ -1127,7 +1125,7 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
                                       </td>
                                       <td className="py-6 px-10">
                                         <button
-                                          onClick={() => setSelectedSowForDetails(sowFull)}
+                                          onClick={() => setSelectedSowForDetails(getSowSummary(sowFull))}
                                           className="font-black text-blue-600 hover:text-blue-800 transition-all flex items-center gap-4 group/btn p-2 -ml-2 rounded-2xl hover:bg-white shadow-sm hover:shadow-md border border-transparent hover:border-blue-100"
                                         >
                                           <div className="w-12 h-12 bg-gradient-to-br from-blue-50 to-blue-100 border border-blue-200/50 rounded-2xl flex items-center justify-center group-hover/btn:from-blue-600 group-hover/btn:to-cyan-500 group-hover/btn:text-white group-hover/btn:border-transparent transition-all shadow-sm group-hover/btn:shadow-lg group-hover/btn:shadow-blue-500/30">
@@ -1152,7 +1150,7 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
                                             <span className={`text-[10px] font-black uppercase tracking-widest ${statusInfo.textColor}`}>
                                               {statusInfo.label}
                                             </span>
-                                            <span className="text-sm font-black text-slate-700">
+                                            <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">
                                               {statusInfo.dateLabel}
                                             </span>
                                           </div>
@@ -1161,13 +1159,25 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
                                       <td className="py-6 px-10 text-right flex items-center justify-end gap-2">
                                         <button
                                           onClick={() => {
-                                            setPreSelectedSows([sowFull]);
-                                            setIsAddingCycle(true);
+                                            // Tenta encontrar um ciclo ativo vinculado a esta matriz
+                                            const activeCycle = state.cycles.find(c =>
+                                              c.status === 'active' &&
+                                              c.sows.some(s => s.id === sow.id)
+                                            );
+
+                                            if (activeCycle) {
+                                              // Se já tem ciclo ativo, abre para editar
+                                              setEditingCycle(activeCycle);
+                                            } else {
+                                              // Senão, inicia um novo ciclo
+                                              setPreSelectedSows([sowFull]);
+                                              setIsAddingCycle(true);
+                                            }
                                           }}
                                           className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-300 hover:bg-blue-50 hover:text-blue-600 transition-all"
-                                          title="Novo Ciclo"
+                                          title={statusInfo.label.includes('Inicie') ? 'Iniciar Ciclo' : 'Ver/Editar Ciclo Ativo'}
                                         >
-                                          <RefreshCcw size={18} />
+                                          <RefreshCcw size={18} className={!statusInfo.label.includes('Inicie') ? 'text-indigo-500' : ''} />
                                         </button>
                                         <button
                                           onClick={() => handleEditSow(sow)}
@@ -1403,7 +1413,7 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
             </motion.div>
           </div>
         )}
-      </AnimatePresence>
+      </AnimatePresence >
 
       <AnimatePresence>
         {isAddingProducer && (
@@ -1659,7 +1669,7 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
         )}
       </AnimatePresence>
 
-    </div>
+    </div >
   );
 
 });
@@ -1667,6 +1677,9 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
 const SowPerformanceCard = ({ sow, onClose, settings, onStartCycle, cycles }: { sow: SowData, onClose: () => void, settings: any, onStartCycle: (s: SowData) => void, cycles: ReproductiveCycle[] }) => {
   const lastFarrowing = sow.farrowing;
   const history = sow.history || [];
+  const statusInfo = getSowStatusInfo(sow, cycles, settings);
+  const sowCycles = cycles.filter(c => c.sows.some(s => s.id === sow.id))
+    .sort((a, b) => new Date(b.startDate).getTime() - new Date(a.startDate).getTime());
 
   // Cálculo de Previsão de Cio Automatizado
   const getPrevCio = () => {
@@ -1674,7 +1687,7 @@ const SowPerformanceCard = ({ sow, onClose, settings, onStartCycle, cycles }: { 
     today.setHours(0, 0, 0, 0);
 
     // REGRA 3: Se está gestante -> Não calcular cio até o parto
-    if (sow.status === 'Gestante') {
+    if (statusInfo.label.includes('Gestação') || statusInfo.label.includes('Parto')) {
       return { label: 'Gestante (Cio Bloqueado)', color: 'text-violet-500' };
     }
 
@@ -1809,7 +1822,7 @@ const SowPerformanceCard = ({ sow, onClose, settings, onStartCycle, cycles }: { 
                 </span>
               </div>
               <p className="text-blue-200 mt-2 text-xl font-bold tracking-tight">BRINCO <span className="text-white">#{sow.id}</span></p>
-              <p className="text-white/60 font-bold mt-1 uppercase tracking-widest text-[10px]">{sow.breed} • Ordem de Parto: {sow.parity || 0} • Estágio: {sow.status || 'Vazia'}</p>
+              <p className="text-white/60 font-bold mt-1 uppercase tracking-widest text-[10px]">{sow.breed} • Ordem de Parto: {sow.parity || 0} • Estágio: {statusInfo.label}</p>
               <div className="mt-3 flex items-center gap-2">
                 <span className="px-3 py-1.5 bg-cyan-900/40 border border-cyan-400/20 rounded-xl text-xs font-black text-cyan-200">
                   Ciclos Inscritos: {participatedCyclesCount}
@@ -1840,7 +1853,13 @@ const SowPerformanceCard = ({ sow, onClose, settings, onStartCycle, cycles }: { 
             <DadoItem label="Raça" value={sow.breed} />
             <DadoItem label="Categoria" value={sow.category} />
             <DadoItem label="Nascimento" value={sow.birthDate ? formatDate(sow.birthDate) : '---'} />
-            <DadoItem label="Status Atual" value={sow.status || 'Vazia'} />
+            <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 flex flex-col justify-between">
+              <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Status Atual</p>
+              <div className="flex items-center gap-2">
+                <div className={`w-2 h-2 rounded-full ${statusInfo.dotColor}`} />
+                <p className={`text-sm font-bold truncate ${statusInfo.textColor}`}>{statusInfo.label}</p>
+              </div>
+            </div>
             <DadoItem label="Data Últ. Parto" value={sow.lastFarrowingDate ? formatDate(sow.lastFarrowingDate) : '---'} />
             <DadoItem label="Data Últ. Desmame" value={sow.lastWeaningDate ? formatDate(sow.lastWeaningDate) : '---'} />
             <DadoItem label="Data Últ. Cio" value={sow.lastHeatDate ? formatDate(sow.lastHeatDate) : '---'} />
@@ -1874,10 +1893,14 @@ const SowPerformanceCard = ({ sow, onClose, settings, onStartCycle, cycles }: { 
               </div>
             </div>
 
-            {/* Status Atual */}
+            {/* Status Atual Sincronizado */}
             <div className="bg-white/10 backdrop-blur-md rounded-2xl p-5 border border-white/10">
-              <p className="text-[10px] font-black text-blue-200 uppercase tracking-widest mb-1">Status Atual</p>
-              <p className="text-xl font-black text-white">{sow.status || 'Vazia'}</p>
+              <p className="text-[10px] font-black text-blue-200 uppercase tracking-widest mb-1">Status & Alerta (Agenda)</p>
+              <div className="flex items-center gap-2">
+                <div className={`w-2 h-2 rounded-full animate-pulse ${statusInfo.dotColor}`} />
+                <p className={`text-xl font-black uppercase tracking-tighter ${statusInfo.textColor.replace('text-', 'text-')}`}>{statusInfo.label}</p>
+              </div>
+              <p className="text-[10px] font-bold text-white/60 mt-1 uppercase tracking-widest">{statusInfo.dateLabel}</p>
             </div>
 
             {/* Taxa de Fertilidade */}
@@ -1909,35 +1932,54 @@ const SowPerformanceCard = ({ sow, onClose, settings, onStartCycle, cycles }: { 
         {/* TABELA: CICLOS REPRODUTIVOS */}
         <section className="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm">
           <h4 className="text-[10px] font-black text-violet-500 uppercase tracking-widest mb-4 flex items-center gap-2">
-            <CalendarDays size={14} /> Ciclos Reprodutivos
+            <CalendarDays size={14} /> Histórico de Ciclos & Genética do Sêmen
           </h4>
           <div className="overflow-x-auto">
             <table className="w-full text-left whitespace-nowrap">
               <thead>
                 <tr className="bg-slate-50 text-[9px] font-black text-slate-400 uppercase tracking-widest border-y border-slate-100">
-                  <th className="py-3 px-4">ID Ciclo/Ref</th>
+                  <th className="py-3 px-4">ID Ciclo</th>
+                  <th className="py-3 px-4">Genética do Sêmen (Macho)</th>
+                  <th className="py-3 px-4">ID Varrasco / Lote</th>
                   <th className="py-3 px-4">Data Insem.</th>
-                  <th className="py-3 px-4">Tipo Insem.</th>
                   <th className="py-3 px-4">Resultado</th>
-                  <th className="py-3 px-4">Data Parto</th>
-                  <th className="py-3 px-4">Nasc. Vivos</th>
-                  <th className="py-3 px-4">Desmamados</th>
+                  <th className="py-3 px-4">Vivos</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50">
-                {history.length > 0 ? history.map((f, i) => (
-                  <tr key={i} className="hover:bg-slate-50/50 transition-colors">
-                    <td className="py-3 px-4 text-xs font-bold text-slate-600">{f.cycleId || `CYC-HIST-${history.length - i}`}</td>
-                    <td className="py-3 px-4 text-xs text-slate-500 font-medium">{f.actualDate ? formatDate(f.actualDate) : '---'}</td>
-                    <td className="py-3 px-4 text-xs text-slate-500 font-medium">IA Cervical</td>
-                    <td className="py-3 px-4 text-[10px] font-black uppercase text-slate-600">{f.outcome}</td>
-                    <td className="py-3 px-4 text-xs font-bold text-slate-700">{f.actualDate ? formatDate(f.actualDate) : '---'}</td>
-                    <td className="py-3 px-4 text-xs font-black text-emerald-600">{f.bornAlive || 0}</td>
-                    <td className="py-3 px-4 text-xs font-black text-blue-600">{f.weanedCount || 0}</td>
-                  </tr>
-                )) : (
+                {sowCycles.length > 0 ? sowCycles.map((c, i) => {
+                  const sowInCycle = c.sows.find(s => s.id === sow.id);
+                  const breed = sowInCycle?.boarBreed || 'Geral';
+                  const trace = c.semenTraceabilityMap?.[breed] || c.semenTraceability;
+
+                  return (
+                    <tr key={i} className="hover:bg-slate-50/50 transition-colors">
+                      <td className="py-4 px-4 text-xs font-bold text-slate-600">{c.id.replace('CYC-LOG-', 'REF-')}</td>
+                      <td className="py-4 px-4">
+                        <div className="flex flex-col">
+                          <span className="text-xs font-black text-slate-800 uppercase">{breed}</span>
+                          <span className="text-[9px] font-bold text-slate-400">{trace?.companyName || 'Empresa não ref.'}</span>
+                        </div>
+                      </td>
+                      <td className="py-4 px-4">
+                        <div className="flex flex-col">
+                          <span className="text-[10px] font-black text-blue-600">ID: {trace?.boarId || '---'}</span>
+                          <span className="text-[9px] font-bold text-slate-400">Lote: {trace?.batch || '---'}</span>
+                        </div>
+                      </td>
+                      <td className="py-4 px-4 text-xs text-slate-500 font-medium">{formatDate(c.inseminationDate)}</td>
+                      <td className="py-4 px-4">
+                        <span className={`px-2 py-1 rounded-lg text-[9px] font-black uppercase ${sowInCycle?.farrowing ? 'bg-emerald-50 text-emerald-600' : 'bg-blue-50 text-blue-600'
+                          }`}>
+                          {sowInCycle?.farrowing?.outcome || (c.status === 'active' ? 'Em Gestação' : 'Concluído')}
+                        </span>
+                      </td>
+                      <td className="py-4 px-4 text-xs font-black text-slate-600">{sowInCycle?.farrowing?.bornAlive || 0}</td>
+                    </tr>
+                  );
+                }) : (
                   <tr>
-                    <td colSpan={7} className="text-center py-6 text-slate-400 text-xs italic font-medium">Nenhum ciclo reprodutivo registrado.</td>
+                    <td colSpan={6} className="text-center py-6 text-slate-400 text-xs italic font-medium">Nenhum ciclo reprodutivo registrado.</td>
                   </tr>
                 )}
               </tbody>

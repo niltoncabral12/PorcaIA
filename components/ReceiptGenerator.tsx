@@ -91,15 +91,6 @@ const ReceiptGenerator: React.FC<Props> = ({ cycle }) => {
       doc.setFont('helvetica', 'bold');
       doc.text(`Genética do Sêmen Utilizada: ${r.boarBreedObs || 'N/A'}`, margin, nextY);
 
-      if (cycle.semenTraceability) {
-        doc.setFontSize(8);
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(100, 116, 139);
-        const traceabilityText = `Varrasco: ${cycle.semenTraceability.boarId || '-'} | Lote: ${cycle.semenTraceability.batch || '-'} | Empresa: ${cycle.semenTraceability.companyName || '-'}`;
-        doc.text(traceabilityText, margin, nextY + 5);
-        doc.setTextColor(50, 50, 50);
-      }
-
       // --- OBSERVAÇÕES DO RECIBO ---
       let obsY = nextY + 15;
       if (r.observations) {
@@ -154,7 +145,7 @@ const ReceiptGenerator: React.FC<Props> = ({ cycle }) => {
       doc.setFontSize(8);
       doc.setFont('helvetica', 'italic');
       doc.setTextColor(148, 163, 184);
-      doc.text(`Registro emitido eletronicamente via Progene App em: ${formatDate(new Date())} - ${r.locationAndDate || ''}`, margin, signY);
+      doc.text(`Registro emitido eletronicamente via Progene App em: ${formatDate(new Date())}`, margin, signY);
 
       const lineLen = 70;
       doc.setDrawColor(226, 232, 240);
