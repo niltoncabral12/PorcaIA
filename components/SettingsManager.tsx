@@ -1,13 +1,13 @@
 
 import React, { useState } from 'react';
 import { AppState, AppSettings } from '../types';
-import { 
-  Save, 
-  Database, 
-  Download, 
-  Upload, 
-  Trash2, 
-  FlaskConical, 
+import {
+  Save,
+  Database,
+  Download,
+  Upload,
+  Trash2,
+  FlaskConical,
   Calendar,
   AlertCircle,
   Settings as SettingsIcon,
@@ -20,19 +20,15 @@ import { motion, AnimatePresence } from 'framer-motion';
 import CatalogSection from './CatalogSection';
 import CloudBackup from './CloudBackup';
 
-interface Props {
-  state: AppState;
-  onUpdateSettings: (settings: AppSettings) => void;
-  onImportData: (data: AppState) => void;
-  onClearHistory: () => void;
-}
+import { useApp } from '../context/AppContext';
 
-const SettingsManager: React.FC<Props> = ({ state, onUpdateSettings, onImportData, onClearHistory }) => {
+const SettingsManager: React.FC = () => {
+  const { state, updateSettings, setState } = useApp();
   const [activeSubTab, setActiveSubTab] = useState<'tecnico' | 'dados'>('tecnico');
   const [localSettings, setLocalSettings] = useState<AppSettings>(state.settings);
-  
+
   const handleSaveSettings = () => {
-    onUpdateSettings(localSettings);
+    updateSettings(localSettings);
   };
 
   const removeItem = (listKey: keyof Pick<AppSettings, 'availableHormones' | 'sowBreeds' | 'boarBreeds'>, val: string) => {
@@ -61,7 +57,7 @@ const SettingsManager: React.FC<Props> = ({ state, onUpdateSettings, onImportDat
         const json = JSON.parse(event.target?.result as string);
         if (json.cycles && json.settings) {
           if (window.confirm('Atenção: Isso substituirá todos os seus dados atuais. Deseja continuar?')) {
-            onImportData(json);
+            setState(json);
           }
         }
       } catch {
@@ -75,13 +71,13 @@ const SettingsManager: React.FC<Props> = ({ state, onUpdateSettings, onImportDat
     <div className="space-y-10">
       {/* Sub-navegação Profissional */}
       <nav className="flex bg-white p-1.5 rounded-[2rem] border border-slate-100 shadow-sm max-w-2xl mx-auto">
-        <button 
+        <button
           onClick={() => setActiveSubTab('tecnico')}
           className={`flex-1 flex items-center justify-center gap-3 px-6 py-4 rounded-[1.5rem] font-black text-xs uppercase tracking-widest transition-all whitespace-nowrap ${activeSubTab === 'tecnico' ? 'bg-blue-600 text-white shadow-xl shadow-blue-500/20' : 'text-slate-400 hover:bg-slate-50'}`}
         >
           <FlaskConical size={18} /> Parâmetros Técnicos
         </button>
-        <button 
+        <button
           onClick={() => setActiveSubTab('dados')}
           className={`flex-1 flex items-center justify-center gap-3 px-6 py-4 rounded-[1.5rem] font-black text-xs uppercase tracking-widest transition-all whitespace-nowrap ${activeSubTab === 'dados' ? 'bg-blue-600 text-white shadow-xl shadow-blue-500/20' : 'text-slate-400 hover:bg-slate-50'}`}
         >
@@ -90,7 +86,7 @@ const SettingsManager: React.FC<Props> = ({ state, onUpdateSettings, onImportDat
       </nav>
 
       <AnimatePresence mode="wait">
-        <motion.div 
+        <motion.div
           key={activeSubTab}
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
@@ -108,11 +104,11 @@ const SettingsManager: React.FC<Props> = ({ state, onUpdateSettings, onImportDat
                   <div className="space-y-6">
                     <label className="block text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] ml-2">Período de Gestação (Dias)</label>
                     <div className="flex items-center gap-6">
-                      <input 
-                        type="range" min="110" max="120" 
+                      <input
+                        type="range" min="110" max="120"
                         className="flex-1 h-2 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-blue-600"
                         value={localSettings.gestationDays}
-                        onChange={e => setLocalSettings({...localSettings, gestationDays: parseInt(e.target.value)})}
+                        onChange={e => setLocalSettings({ ...localSettings, gestationDays: parseInt(e.target.value) })}
                       />
                       <span className="bg-blue-50 text-blue-700 px-6 py-2 rounded-2xl font-black text-xl min-w-[5rem] text-center shadow-sm border border-blue-100">
                         {localSettings.gestationDays}
@@ -126,11 +122,11 @@ const SettingsManager: React.FC<Props> = ({ state, onUpdateSettings, onImportDat
                   <div className="space-y-6">
                     <label className="block text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] ml-2">Alerta de Agenda (Dias de Antecedência)</label>
                     <div className="relative">
-                      <input 
-                        type="number" 
+                      <input
+                        type="number"
                         className="w-full px-6 py-4 rounded-2xl border border-slate-200 font-black text-slate-700 bg-slate-50 focus:ring-2 focus:ring-blue-600 outline-none transition-all"
                         value={localSettings.alertDaysAdvance}
-                        onChange={e => setLocalSettings({...localSettings, alertDaysAdvance: parseInt(e.target.value)})}
+                        onChange={e => setLocalSettings({ ...localSettings, alertDaysAdvance: parseInt(e.target.value) })}
                       />
                       <div className="absolute right-6 top-1/2 -translate-y-1/2 text-slate-300">
                         <Clock size={20} />
@@ -145,36 +141,36 @@ const SettingsManager: React.FC<Props> = ({ state, onUpdateSettings, onImportDat
                 <h4 className="text-xl font-black text-slate-800 mb-10 flex items-center gap-3 italic uppercase tracking-tight">
                   <SettingsIcon className="text-blue-600" size={24} /> Catálogos do Sistema
                 </h4>
-                
+
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
-                  <CatalogSection 
-                    title="Hormônios" 
-                    items={localSettings.availableHormones} 
+                  <CatalogSection
+                    title="Hormônios"
+                    items={localSettings.availableHormones}
                     onAdd={(val) => {
-                      setLocalSettings({...localSettings, availableHormones: [...localSettings.availableHormones, val]})
+                      setLocalSettings({ ...localSettings, availableHormones: [...localSettings.availableHormones, val] })
                     }}
                     onRemove={(val) => removeItem('availableHormones', val)}
                   />
-                  <CatalogSection 
-                    title="Raças de Porcas" 
-                    items={localSettings.sowBreeds} 
+                  <CatalogSection
+                    title="Raças de Porcas"
+                    items={localSettings.sowBreeds}
                     onAdd={(val) => {
-                      setLocalSettings({...localSettings, sowBreeds: [...localSettings.sowBreeds, val]})
+                      setLocalSettings({ ...localSettings, sowBreeds: [...localSettings.sowBreeds, val] })
                     }}
                     onRemove={(val) => removeItem('sowBreeds', val)}
                   />
-                  <CatalogSection 
-                    title="Raças de Machos" 
-                    items={localSettings.boarBreeds} 
+                  <CatalogSection
+                    title="Raças de Machos"
+                    items={localSettings.boarBreeds}
                     onAdd={(val) => {
-                      setLocalSettings({...localSettings, boarBreeds: [...localSettings.boarBreeds, val]})
+                      setLocalSettings({ ...localSettings, boarBreeds: [...localSettings.boarBreeds, val] })
                     }}
                     onRemove={(val) => removeItem('boarBreeds', val)}
                   />
                 </div>
               </div>
 
-              <button 
+              <button
                 onClick={handleSaveSettings}
                 className="w-full md:w-auto bg-blue-600 text-white px-12 py-5 rounded-3xl font-black uppercase tracking-widest text-sm hover:bg-blue-700 transition-all shadow-xl shadow-blue-500/20 flex items-center justify-center gap-3"
               >
@@ -186,7 +182,7 @@ const SettingsManager: React.FC<Props> = ({ state, onUpdateSettings, onImportDat
           {activeSubTab === 'dados' && (
             <div className="space-y-10">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                <DataActionCard 
+                <DataActionCard
                   icon={<Download size={32} />}
                   title="Exportar Banco"
                   description="Gere um arquivo completo (.JSON) com todo o histórico de ciclos e configurações para segurança ou migração."
@@ -195,12 +191,12 @@ const SettingsManager: React.FC<Props> = ({ state, onUpdateSettings, onImportDat
                   variant="blue"
                 />
 
-                <DataActionCard 
+                <DataActionCard
                   icon={<Upload size={32} />}
                   title="Importar Banco"
                   description="Carregue um arquivo de backup para restaurar o sistema. Isso sobrescreverá todos os dados atuais permanentemente."
                   buttonText="Selecionar Arquivo .JSON"
-                  onClick={() => {}}
+                  onClick={() => { }}
                   variant="emerald"
                   isUpload
                   onUpload={handleImport}
@@ -229,10 +225,11 @@ const SettingsManager: React.FC<Props> = ({ state, onUpdateSettings, onImportDat
                     <p className="text-sm text-rose-600 font-bold max-w-2xl leading-relaxed">
                       A remoção de dados é irreversível. Esta ação apagará todos os ciclos registrados, o histórico de inseminações e as configurações da propriedade. Certifique-se de ter um backup antes de prosseguir.
                     </p>
-                    <button 
+                    <button
                       onClick={() => {
                         if (window.confirm('OPERÇÃO CRÍTICA: Deseja apagar permanentemente todos os dados do sistema?')) {
-                          onClearHistory();
+                          localStorage.clear();
+                          window.location.reload();
                         }
                       }}
                       className="w-full md:w-auto bg-rose-600 text-white px-10 py-5 rounded-3xl font-black uppercase tracking-widest text-xs hover:bg-rose-700 transition-all shadow-xl shadow-rose-500/20 flex items-center justify-center gap-3"
@@ -266,7 +263,7 @@ const DataActionCard = ({ icon, title, description, buttonText, onClick, variant
     blue: 'bg-blue-50 border-blue-100 text-blue-600 btn:bg-blue-600',
     emerald: 'bg-emerald-50 border-emerald-100 text-emerald-600 btn:bg-emerald-600'
   };
-  
+
   const currentVariant = variants[variant];
   const btnBg = currentVariant.split(' btn:')[1];
   const cardBg = currentVariant.split(' ')[0];
@@ -287,7 +284,7 @@ const DataActionCard = ({ icon, title, description, buttonText, onClick, variant
           <input type="file" accept=".json" className="hidden" onChange={onUpload} />
         </label>
       ) : (
-        <button 
+        <button
           onClick={onClick}
           className={`w-full py-5 rounded-2xl ${btnBg} text-white font-black uppercase tracking-widest text-xs hover:opacity-90 transition-all flex items-center justify-center gap-3 shadow-xl`}
         >

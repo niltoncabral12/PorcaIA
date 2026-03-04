@@ -1,6 +1,7 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { AppState, Producer, SowData, ReproductiveCycle, BoarData } from '../types';
 import { getCyclesByProducer } from '../services/storage';
+import { getSowStatusInfo } from '../utils/statusHelpers';
 const CycleForm = React.lazy(() => import('./CycleForm'));
 import {
   Users,
@@ -50,148 +51,30 @@ const getInverseMetricColor = (val: number, good: number, warn: number) => {
   return 'text-rose-400';
 };
 
-const getSowStatusInfo = (sow: SowData, cycles: ReproductiveCycle[], settings: any) => {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+// Função local getSowStatusInfo removida para usar a versão centralizada em utils/statusHelpers.ts
 
-  const sowActiveCycles = cycles
-    .filter(c => c.sows.some(s => s.id === sow.id))
-    .sort((a, b) => new Date(b.startDate).getTime() - new Date(a.startDate).getTime());
-  const activeCycle = sowActiveCycles[0];
-
-  if (activeCycle) {
-    const startDate = new Date(activeCycle.startDate);
-    startDate.setHours(0, 0, 0, 0);
-    const insDate = new Date(activeCycle.inseminationDate);
-    insDate.setHours(0, 0, 0, 0);
-    const dueDate = new Date(activeCycle.dueDate);
-    dueDate.setHours(0, 0, 0, 0);
-
-    const daysToParto = differenceInDays(dueDate, today);
-    const daysToInsemination = differenceInDays(insDate, today);
-    const daysSinceStart = differenceInDays(today, startDate);
-
-    if (daysToParto < 0) {
-      const latestSowData = activeCycle.sows.find(s => s.id === sow.id);
-      if (latestSowData?.farrowing?.weaningDate) {
-        return { label: 'Desmamada', dotColor: 'bg-amber-500', textColor: 'text-amber-600', dateLabel: 'Ciclo concluído' };
-      }
-      if (latestSowData?.farrowing?.outcome === 'Nascimento') {
-        return { label: 'Lactante', dotColor: 'bg-blue-500', textColor: 'text-blue-600', dateLabel: 'Amamentando' };
-      }
-      return { label: 'Ciclo Concluído', dotColor: 'bg-slate-400', textColor: 'text-slate-500', dateLabel: 'Concluído' };
-    }
-
-    if (daysToParto <= 3 && daysToParto >= 0) {
-      return {
-        label: daysToParto === 0 ? 'Dia do Parto!' : 'Parto Próximo',
-        dotColor: 'bg-rose-500 animate-bounce',
-        textColor: 'text-rose-600',
-        dateLabel: daysToParto === 0 ? 'HOJE' : `Em ${daysToParto} dias (${formatDate(dueDate)})`
-      };
-    }
-
-    if (daysToInsemination < 0) {
-      return {
-        label: 'Em Gestação',
-        dotColor: 'bg-emerald-500',
-        textColor: 'text-emerald-600',
-        dateLabel: `Em gestação • Parto em ${daysToParto} dias`
-      };
-    }
-
-    if (daysToInsemination === 0) {
-      return {
-        label: 'Dia da Inseminação!',
-        dotColor: 'bg-amber-500 animate-bounce',
-        textColor: 'text-amber-700',
-        dateLabel: 'HOJE'
-      };
-    }
-
-    if (daysToInsemination <= 5 && daysToInsemination > 0) {
-      return {
-        label: 'Preparo p/ Inseminação',
-        dotColor: 'bg-amber-500',
-        textColor: 'text-amber-600',
-        dateLabel: `IA em ${daysToInsemination} dias (${formatDate(insDate)})`
-      };
-    }
-
-    if (daysSinceStart >= 0 && daysToInsemination > 5) {
-      const daysOfHormone = Math.min(18, daysSinceStart + 1);
-      return {
-        label: `Hormônio (Dia ${daysOfHormone})`,
-        dotColor: 'bg-indigo-600',
-        textColor: 'text-indigo-700',
-        dateLabel: `IA em ${daysToInsemination} dias`
-      };
-    }
-
-    return {
-      label: 'Aguardando Início',
-      dotColor: 'bg-emerald-500',
-      textColor: 'text-emerald-600',
-      dateLabel: `Início em ${Math.abs(daysSinceStart)} dias`
-    };
-  }
-
-  if (sow.status === 'Lactante') {
-    return { label: 'Lactante', dotColor: 'bg-blue-500', textColor: 'text-blue-600', dateLabel: 'Amamentando' };
-  }
-
-  let baseDate: Date | null = null;
-  let type: 'desmame' | 'estral' = 'estral';
-
-  if (sow.lastWeaningDate) {
-    baseDate = parseISO(sow.lastWeaningDate);
-    type = 'desmame';
-  } else if (sow.lastHeatDate) {
-    baseDate = parseISO(sow.lastHeatDate);
-  } else if (sow.farrowing?.actualDate) {
-    baseDate = parseISO(sow.farrowing.actualDate);
-  }
-
-  if (!baseDate) return { label: 'Vazia', dotColor: 'bg-slate-300', textColor: 'text-slate-400', dateLabel: 'Inicie um Ciclo' };
-
-  const nextHeat = type === 'desmame'
-    ? addDays(baseDate, (settings.heatIntervalMin + settings.heatIntervalMax) / 2)
-    : addDays(baseDate, settings.estrousCycleDays);
-
-  const diff = differenceInDays(nextHeat, today);
-  const isLate = diff < 0;
-
-  return {
-    label: isLate ? 'Cio Atrasado' : 'Previsão de Cio',
-    dotColor: isLate ? 'bg-rose-500 animate-bounce' : diff <= 2 ? 'bg-amber-500' : 'bg-blue-500',
-    textColor: isLate ? 'text-rose-600' : diff <= 2 ? 'text-amber-600' : 'text-blue-600',
-    dateLabel: isLate ? `${Math.abs(diff)} dias de atraso` : diff === 0 ? 'HOJE' : `Em ${diff} dias (${formatDate(nextHeat)})`
-  };
-};
+import { useApp } from '../context/AppContext';
 
 interface ProducerModuleProps {
-  state: AppState;
-  onUpdateState: (newState: Partial<AppState>) => void;
-  setActiveTab: (tab: 'dashboard' | 'history' | 'schedule' | 'settings' | 'piglets' | 'indicators' | 'producers') => void;
   initialIsAdding?: boolean;
   onAddHandled?: () => void;
-  onSaveCycle: (cycle: ReproductiveCycle) => void;
   editingCycle: ReproductiveCycle | null;
   setEditingCycle: (cycle: ReproductiveCycle | null) => void;
   technicianName?: string;
+  setActiveTab: (tab: any) => void;
 }
 
 const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
-  state,
-  onUpdateState,
-  setActiveTab,
   initialIsAdding,
   onAddHandled,
-  onSaveCycle,
   editingCycle,
   setEditingCycle,
-  technicianName
+  technicianName,
+  setActiveTab
 }) => {
+  const { state, updateState, saveCycle } = useApp();
+  const onUpdateState = updateState;
+  const onSaveCycle = saveCycle;
   const [isAddingProducer, setIsAddingProducer] = useState(false);
   const [showChoiceModal, setShowChoiceModal] = useState(false);
   const [selectedProducerId, setSelectedProducerId] = useState<string | null>(null);
@@ -433,26 +316,27 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
   };
 
   const handleAddBoarToProducer = (producerId: string) => {
-    if (!newBoar.id?.trim()) return;
+    if (!newBoar.id?.toString().trim()) return;
 
-    const producers = state.producers.map(p => {
+    const producers: Producer[] = state.producers.map(p => {
       if (p.id === producerId) {
         const currentBoars = p.boars || [];
+
         if (editingBoar) {
           // Editar reprodutor existente
           return {
             ...p,
-            boars: currentBoars.map(b => b.id === editingBoar.id ? { ...b, ...newBoar } : b)
+            boars: currentBoars.map(b => b.id === editingBoar.id ? { ...b, ...newBoar } as BoarData : b)
           };
         } else {
           // Adicionar novo reprodutor
           if (currentBoars.some(b => b.id === newBoar.id)) {
-            alert('Este reprodutor já está cadastrada para este produtor.');
+            alert('Este reprodutor já está cadastrado para este produtor.');
             return p;
           }
           return {
             ...p,
-            boars: [...currentBoars, { ...newBoar, producerId }]
+            boars: [...currentBoars, { ...newBoar, id: newBoar.id!, producerId } as BoarData]
           };
         }
       }
@@ -1637,12 +1521,9 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
                         contact: selectedProducer.contact,
                         location: selectedProducer.location
                       },
-                      status: 'active'
+                      status: 'active' as const
                     } : undefined)}
-                    producers={state.producers}
-                    existingCycles={state.cycles}
                     producerId={selectedProducer.id}
-                    settings={state.settings}
                   />
                 </div>
               </motion.div>
@@ -1657,8 +1538,6 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
             <SowPerformanceCard
               sow={selectedSowForDetails}
               onClose={() => setSelectedSowForDetails(null)}
-              settings={state.settings}
-              cycles={state.cycles}
               onStartCycle={(s) => {
                 setSelectedSowForDetails(null);
                 setPreSelectedSows([s]);
@@ -1674,7 +1553,9 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
 
 });
 
-const SowPerformanceCard = ({ sow, onClose, settings, onStartCycle, cycles }: { sow: SowData, onClose: () => void, settings: any, onStartCycle: (s: SowData) => void, cycles: ReproductiveCycle[] }) => {
+const SowPerformanceCard = ({ sow, onClose, onStartCycle }: { sow: SowData, onClose: () => void, onStartCycle: (s: SowData) => void }) => {
+  const { state } = useApp();
+  const { settings, cycles } = state;
   const lastFarrowing = sow.farrowing;
   const history = sow.history || [];
   const statusInfo = getSowStatusInfo(sow, cycles, settings);
@@ -1898,7 +1779,7 @@ const SowPerformanceCard = ({ sow, onClose, settings, onStartCycle, cycles }: { 
               <p className="text-[10px] font-black text-blue-200 uppercase tracking-widest mb-1">Status & Alerta (Agenda)</p>
               <div className="flex items-center gap-2">
                 <div className={`w-2 h-2 rounded-full animate-pulse ${statusInfo.dotColor}`} />
-                <p className={`text-xl font-black uppercase tracking-tighter ${statusInfo.textColor.replace('text-', 'text-')}`}>{statusInfo.label}</p>
+                <p className={`text-xl font-black uppercase tracking-tighter ${(statusInfo.textColor || 'text-white').replace('text-', 'text-')}`}>{statusInfo.label}</p>
               </div>
               <p className="text-[10px] font-bold text-white/60 mt-1 uppercase tracking-widest">{statusInfo.dateLabel}</p>
             </div>

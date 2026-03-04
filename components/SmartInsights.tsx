@@ -5,11 +5,12 @@ import { GoogleGenAI } from "@google/genai";
 import { AppState } from '../types';
 import { motion } from 'framer-motion';
 
-interface SmartInsightsProps {
-  state: AppState;
-}
+import { useApp } from '../context/AppContext';
 
-const SmartInsights: React.FC<SmartInsightsProps> = ({ state }) => {
+interface SmartInsightsProps { }
+
+const SmartInsights: React.FC<SmartInsightsProps> = () => {
+  const { state } = useApp();
   const [insights, setInsights] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(false);
 

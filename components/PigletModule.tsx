@@ -27,12 +27,13 @@ import {
 } from 'lucide-react';
 import { PigletRecord } from '../types';
 
-interface PigletModuleProps {
-  state: AppState;
-  onUpdateCycle: (updatedCycle: ReproductiveCycle) => void;
-}
+import { useApp } from '../context/AppContext';
 
-const PigletModule: React.FC<PigletModuleProps> = React.memo(({ state, onUpdateCycle }) => {
+interface PigletModuleProps { }
+
+const PigletModule: React.FC<PigletModuleProps> = React.memo(() => {
+  const { state, updateCycleInState } = useApp();
+  const onUpdateCycle = updateCycleInState;
   const [selectedCycleId, setSelectedCycleId] = useState<string | null>(null);
   const [selectedSowId, setSelectedSowId] = useState<string | null>(null);
   const [selectedPigletId, setSelectedPigletId] = useState<string | null>(null);
@@ -156,13 +157,15 @@ const PigletModule: React.FC<PigletModuleProps> = React.memo(({ state, onUpdateC
   // Get all sows across all cycles that are ready for farrowing or have farrowed
   const allSowsWithContext = useMemo(() =>
     state.cycles
-      .flatMap(cycle =>
-        cycle.sows.map(sow => ({
+      .flatMap(cycle => {
+        const producer = state.producers.find(p => p.id === cycle.producerId);
+        return cycle.sows.map(sow => ({
           cycle,
-          sow
-        }))
-      ).sort((a, b) => new Date(b.cycle.dueDate).getTime() - new Date(a.cycle.dueDate).getTime()),
-    [state.cycles]
+          sow,
+          producerName: producer?.name || cycle.property.ownerName
+        }));
+      }).sort((a, b) => new Date(b.cycle.dueDate).getTime() - new Date(a.cycle.dueDate).getTime()),
+    [state.cycles, state.producers]
   );
 
   const [bulkCount, setBulkCount] = useState(1);
@@ -253,7 +256,10 @@ const PigletModule: React.FC<PigletModuleProps> = React.memo(({ state, onUpdateC
 
           <header className="text-center space-y-2">
             <h2 className="text-3xl font-black text-slate-800 tracking-tight italic uppercase">Resultado da Gestação</h2>
-            <p className="text-slate-500 font-medium tracking-wide">Selecione o desfecho para a matriz <span className="text-blue-600 font-bold">{selectedSow.id}</span></p>
+            <p className="text-slate-500 font-medium tracking-wide">
+              Proprietário: <span className="text-slate-800 font-bold">{state.producers.find(p => p.id === selectedCycle.producerId)?.name || selectedCycle.property.ownerName}</span> |
+              Matriz: <span className="text-blue-600 font-bold">{selectedSow.id}</span>
+            </p>
           </header>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -300,7 +306,10 @@ const PigletModule: React.FC<PigletModuleProps> = React.memo(({ state, onUpdateC
               <h2 className="text-2xl font-black text-slate-800 tracking-tight">
                 {formData.outcome === 'Aborto' ? 'Registro de Aborto' : 'Registro de Parto'}
               </h2>
-              <p className="text-slate-500 font-medium">Matriz: <span className="text-blue-600 font-bold">{selectedSow.id}</span></p>
+              <p className="text-slate-500 font-medium">
+                {state.producers.find(p => p.id === selectedCycle.producerId)?.name || selectedCycle.property.ownerName} |
+                Matriz: <span className="text-blue-600 font-bold">{selectedSow.id}</span>
+              </p>
             </div>
           </div>
 
@@ -930,7 +939,8 @@ const PigletModule: React.FC<PigletModuleProps> = React.memo(({ state, onUpdateC
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-50">
-              {allSowsWithContext.map(({ cycle, sow }) => {
+              {allSowsWithContext.map((item) => {
+                const { cycle, sow, producerName } = item;
                 const isFarrowed = !!sow.farrowing;
                 const isOverdue = !isFarrowed && new Date(cycle.dueDate) < new Date();
 
@@ -948,6 +958,7 @@ const PigletModule: React.FC<PigletModuleProps> = React.memo(({ state, onUpdateC
                           }
                         </div>
                         <div>
+                          <p className="text-[10px] font-black text-blue-600 uppercase tracking-widest mb-0.5">{item.producerName}</p>
                           <p className="font-black text-slate-800 tracking-tight">Brinco: {sow.id}</p>
                           <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">{sow.breed} | OP: {sow.parity || 0}</p>
                         </div>

@@ -3,98 +3,113 @@ import { useMemo } from 'react';
 import { AppState, ReproductiveCycle, Producer } from '../types';
 
 const calculateStats = (cycles: ReproductiveCycle[], producers: Producer[]) => {
-  const farrowings = cycles.flatMap(c => c.sows).filter(s => s.farrowing?.outcome === 'Nascimento');
-  const totalFarrowings = farrowings.length;
-  
-  const totalBorn = farrowings.reduce((acc, s) => acc + (s.farrowing?.totalBorn || 0), 0);
-  const bornAlive = farrowings.reduce((acc, s) => acc + (s.farrowing?.bornAlive || 0), 0);
-  const stillborn = farrowings.reduce((acc, s) => acc + (s.farrowing?.stillborn || 0), 0);
-  const mummified = farrowings.reduce((acc, s) => acc + (s.farrowing?.mummified || 0), 0);
-  
+  let totalBorn = 0;
+  let bornAlive = 0;
+  let stillborn = 0;
+  let mummified = 0;
   let totalBirthWeight = 0;
   let weightCount = 0;
-  
-  farrowings.forEach(s => {
-    if (s.farrowing?.piglets) {
-      s.farrowing.piglets.forEach(p => {
-        if (p.birthWeight) {
-          totalBirthWeight += p.birthWeight;
-          weightCount++;
-        }
-      });
-    } else if (s.farrowing?.avgWeight) {
-      totalBirthWeight += s.farrowing.avgWeight * (s.farrowing.totalBorn || 0);
-      weightCount += (s.farrowing.totalBorn || 0);
+  let totalFarrowings = 0;
+  let activeCyclesCount = 0;
+
+  const today = new Date().toISOString().split('T')[0];
+  let predictedInseminations = 0;
+
+  // Processamento de Ciclos e Partos em menos iterações
+  cycles.forEach(cycle => {
+    if (cycle.status === 'active') {
+      activeCyclesCount++;
+      if (cycle.inseminationDate >= today) {
+        predictedInseminations += cycle.sows.length;
+      }
     }
+
+    cycle.sows.forEach(sow => {
+      if (sow.farrowing?.outcome === 'Nascimento') {
+        totalFarrowings++;
+        totalBorn += (sow.farrowing.totalBorn || 0);
+        bornAlive += (sow.farrowing.bornAlive || 0);
+        stillborn += (sow.farrowing.stillborn || 0);
+        mummified += (sow.farrowing.mummified || 0);
+
+        if (sow.farrowing.piglets) {
+          sow.farrowing.piglets.forEach(p => {
+            if (p.birthWeight) {
+              totalBirthWeight += p.birthWeight;
+              weightCount++;
+            }
+          });
+        } else if (sow.farrowing.avgWeight) {
+          totalBirthWeight += sow.farrowing.avgWeight * (sow.farrowing.totalBorn || 0);
+          weightCount += (sow.farrowing.totalBorn || 0);
+        }
+      }
+    });
   });
 
   const avgPigletsPerFarrowing = totalFarrowings > 0 ? totalBorn / totalFarrowings : 0;
   const mortalityRate = totalBorn > 0 ? ((stillborn + mummified) / totalBorn) * 100 : 0;
   const avgBirthWeight = weightCount > 0 ? totalBirthWeight / weightCount : 0;
-  const activeCyclesCount = cycles.filter(c => c.status === 'active').length;
-  
-  // Total sows across all producers
-  const totalSowsCount = producers.reduce((acc, p) => acc + (p.sows?.length || 0), 0);
-  
-  // Category breakdown for ALL sows
-  const allSows = producers.flatMap(p => p.sows || []);
-  const categoryData = allSows.reduce((acc: { name: string, value: number }[], sow) => {
-    const existing = acc.find(item => item.name === sow.category);
-    if (existing) {
-      existing.value += 1;
-    } else {
-      acc.push({ name: sow.category, value: 1 });
-    }
-    return acc;
-  }, []);
 
-  // Predicted inseminations (sows in active cycles not yet inseminated or scheduled)
-  const today = new Date().toISOString().split('T')[0];
-  const predictedInseminations = cycles
-    .filter(c => c.status === 'active' && c.inseminationDate >= today)
-    .reduce((acc, c) => acc + c.sows.length, 0);
+  // Dados de Produtores
+  let totalSowsCount = 0;
+  const categoryMap = new Map<string, number>();
 
-  // Producer breakdown
+  producers.forEach(p => {
+    totalSowsCount += (p.sows?.length || 0);
+    p.sows?.forEach(sow => {
+      categoryMap.set(sow.category, (categoryMap.get(sow.category) || 0) + 1);
+    });
+  });
+
+  const categoryData = Array.from(categoryMap.entries()).map(([name, value]) => ({ name, value }));
+
+  // Breakdown por produtor (um pouco mais pesado, mantemos se necessário)
   const producerBreakdown = producers.map(producer => {
     const pCycles = cycles.filter(c => c.producerId === producer.id);
-    const pFarrowings = pCycles.flatMap(c => c.sows).filter(s => s.farrowing?.outcome === 'Nascimento');
-    const pTotalBorn = pFarrowings.reduce((acc, s) => acc + (s.farrowing?.totalBorn || 0), 0);
-    const pStillborn = pFarrowings.reduce((acc, s) => acc + (s.farrowing?.stillborn || 0), 0);
-    const pMummified = pFarrowings.reduce((acc, s) => acc + (s.farrowing?.mummified || 0), 0);
-    
+    let pTotalBorn = 0;
+    let pStillborn = 0;
+    let pMummified = 0;
+    let pFarrowCount = 0;
+
+    pCycles.forEach(c => {
+      c.sows.forEach(s => {
+        if (s.farrowing?.outcome === 'Nascimento') {
+          pFarrowCount++;
+          pTotalBorn += (s.farrowing.totalBorn || 0);
+          pStillborn += (s.farrowing.stillborn || 0);
+          pMummified += (s.farrowing.mummified || 0);
+        }
+      });
+    });
+
     return {
       id: producer.id,
       name: producer.name,
       farmName: producer.farmName,
       cyclesCount: pCycles.length,
-      avgPiglets: pFarrowings.length > 0 ? pTotalBorn / pFarrowings.length : 0,
+      avgPiglets: pFarrowCount > 0 ? pTotalBorn / pFarrowCount : 0,
       mortalityRate: pTotalBorn > 0 ? ((pStillborn + pMummified) / pTotalBorn) * 100 : 0,
       totalBorn: pTotalBorn
     };
   }).sort((a, b) => b.totalBorn - a.totalBorn);
 
   // Chart data
-  const cyclesByMonth = cycles.reduce((acc: { name: string, value: number }[], cycle) => {
+  const monthMap = new Map<string, number>();
+  cycles.slice(-50).forEach(cycle => { // Limitar scan para performance
     const month = new Date(cycle.startDate).toLocaleString('pt-PT', { month: 'short' });
-    const existing = acc.find(item => item.name === month);
-    if (existing) {
-      existing.value += 1;
-    } else {
-      acc.push({ name: month, value: 1 });
-    }
-    return acc;
-  }, []).slice(-6);
+    monthMap.set(month, (monthMap.get(month) || 0) + 1);
+  });
+  const cyclesByMonth = Array.from(monthMap.entries()).map(([name, value]) => ({ name, value })).slice(-6);
 
-  const boarBreedData = cycles.flatMap(c => c.sows).reduce((acc: { name: string, value: number }[], sow) => {
+  const breedMap = new Map<string, number>();
+  cycles.flatMap(c => c.sows).forEach(sow => {
     const breed = sow.boarBreed || 'Não Definido';
-    const existing = acc.find(item => item.name === breed);
-    if (existing) {
-      existing.value += 1;
-    } else {
-      acc.push({ name: breed, value: 1 });
-    }
-    return acc;
-  }, []).sort((a, b) => b.value - a.value);
+    breedMap.set(breed, (breedMap.get(breed) || 0) + 1);
+  });
+  const boarBreedData = Array.from(breedMap.entries())
+    .map(([name, value]) => ({ name, value }))
+    .sort((a, b) => b.value - a.value);
 
   return {
     avgPigletsPerFarrowing,
@@ -116,32 +131,32 @@ const calculateStats = (cycles: ReproductiveCycle[], producers: Producer[]) => {
 };
 
 export const useProducerData = (state: AppState) => {
-  const activeProducer = useMemo(() => 
+  const activeProducer = useMemo(() =>
     state.producers.find(p => p.id === state.activeProducerId) || null,
     [state.producers, state.activeProducerId]
   );
 
-  const filteredCycles = useMemo(() => 
+  const filteredCycles = useMemo(() =>
     state.cycles.filter(c => !state.activeProducerId || c.producerId === state.activeProducerId),
     [state.cycles, state.activeProducerId]
   );
 
-  const producerSows = useMemo(() => 
+  const producerSows = useMemo(() =>
     activeProducer?.sows || [],
     [activeProducer]
   );
 
-  const producerBoars = useMemo(() => 
+  const producerBoars = useMemo(() =>
     activeProducer?.boars || [],
     [activeProducer]
   );
 
-  const stats = useMemo(() => 
+  const stats = useMemo(() =>
     calculateStats(filteredCycles, state.producers),
     [filteredCycles, state.producers]
   );
 
-  const globalStats = useMemo(() => 
+  const globalStats = useMemo(() =>
     calculateStats(state.cycles, state.producers),
     [state.cycles, state.producers]
   );

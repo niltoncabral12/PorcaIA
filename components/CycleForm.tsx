@@ -19,20 +19,21 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Trash2, Calendar, PiggyBank, Save, X, Tag, Check, AlertCircle, FileText, Users, RefreshCcw, ShieldAlert } from 'lucide-react';
 import { parseISO, getDay } from 'date-fns';
 
+import { useApp } from '../context/AppContext';
+
 interface Props {
   onSave: (cycle: ReproductiveCycle) => void;
   onCancel: () => void;
   property: PropertyInfo;
   initialData?: ReproductiveCycle;
-  producers?: Producer[];
-  existingCycles?: ReproductiveCycle[];
   producerId?: string;
-  settings: AppSettings;
 }
 
 const CATEGORIES: ('Nulípara' | 'Primípara' | 'Multípara')[] = ['Nulípara', 'Primípara', 'Multípara'];
 
-const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, initialData, producers = [], existingCycles = [], producerId, settings }) => {
+const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, initialData, producerId }) => {
+  const { state } = useApp();
+  const { producers = [], cycles: existingCycles = [], settings } = state;
   const [startDate, setStartDate] = useState(initialData ? initialData.startDate.split('T')[0] : formatDateForInput(new Date()));
   const [hormoneType, setHormoneType] = useState(initialData?.hormoneType || settings.availableHormones[0]);
   const [inseminationType, setInseminationType] = useState<ReproductiveCycle['inseminationType']>(initialData?.inseminationType || 'IA Cervical');

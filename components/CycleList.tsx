@@ -24,19 +24,30 @@ import {
 import ReportGenerator from './ReportGenerator';
 import ReceiptGenerator from './ReceiptGenerator';
 
+import { useApp } from '../context/AppContext';
+
 interface Props {
-  cycles: ReproductiveCycle[];
+  cycles?: ReproductiveCycle[];
   onDelete: (id: string) => void;
   onEdit: (cycle: ReproductiveCycle) => void;
-  onUpdate?: (cycle: ReproductiveCycle) => void;
   title?: string;
   showAll?: boolean;
-  settings: AppSettings;
 }
 
 type TabType = 'detalhes' | 'recibo' | 'acoes';
 
-const CycleList: React.FC<Props> = ({ cycles, onDelete, onEdit, onUpdate, title, settings }) => {
+const CycleList: React.FC<Props> = ({ cycles: propsCycles, onDelete, onEdit, title }) => {
+  const { state, updateCycleInState } = useApp();
+  const { settings, activeProducerId } = state;
+  const onUpdate = updateCycleInState;
+
+  const cycles = React.useMemo(() => {
+    if (propsCycles) return propsCycles;
+    if (activeProducerId) {
+      return state.cycles.filter(c => c.producerId === activeProducerId);
+    }
+    return state.cycles;
+  }, [propsCycles, state.cycles, activeProducerId]);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCycle, setSelectedCycle] = useState<ReproductiveCycle | null>(null);
   const [activeTab, setActiveTab] = useState<TabType>('detalhes');
@@ -181,7 +192,14 @@ const CycleList: React.FC<Props> = ({ cycles, onDelete, onEdit, onUpdate, title,
                 <h4 className="text-xl font-black text-slate-800 group-hover:text-blue-700 transition-colors tracking-tight">{cycle.property.ownerName}</h4>
                 <div className="flex items-center gap-4">
                   <p className="text-xs text-slate-500 font-bold flex items-center gap-1.5"><MapPin size={14} className="text-slate-400" /> {cycle.property.location}</p>
-                  <p className="text-xs text-slate-500 font-bold flex items-center gap-1.5"><Tag size={14} className="text-slate-400" /> {cycle.sows.length} Matrizes</p>
+                  <div className="flex flex-wrap gap-1 items-center">
+                    <p className="text-xs text-slate-500 font-bold flex items-center gap-1.5 mr-2"><Tag size={14} className="text-slate-400" /> {cycle.sows.length} Matrizes:</p>
+                    {cycle.sows.map(s => (
+                      <span key={s.id} className="text-[9px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded font-black border border-slate-200/50">
+                        #{s.id}
+                      </span>
+                    ))}
+                  </div>
                 </div>
               </div>
               <div className="flex items-center justify-end gap-2 md:border-l border-slate-100 md:pl-8">

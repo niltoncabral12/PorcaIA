@@ -22,8 +22,6 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ReproductiveCycle, AppState, AppSettings } from './types';
-import { loadState, saveState, getCyclesByProducer } from './services/storage';
-import { loadStateFromSupabase, saveStateToSupabase } from './services/supabaseStorage';
 // Módulos principais com Code Splitting para melhor performance móvel
 const CycleList = React.lazy(() => import('./components/CycleList'));
 const ScheduleTable = React.lazy(() => import('./components/ScheduleTable'));
@@ -38,12 +36,24 @@ import { useProducerData } from './hooks/useProducerData';
 import { useAuth } from './context/AuthContext';
 import AuthScreen from './components/Auth/AuthScreen';
 
+import { useApp } from './context/AppContext';
+
 const App: React.FC = () => {
-  const [state, setState] = useState<AppState>(loadState());
+  const {
+    state,
+    setState,
+    updateState,
+    saveCycle,
+    updateCycleInState,
+    deleteCycle,
+    updateSettings,
+    isLoading: isAppLoading
+  } = useApp();
+
   const [activeTab, setActiveTab] = useState<'dashboard' | 'history' | 'schedule' | 'settings' | 'piglets' | 'indicators' | 'producers'>('dashboard');
   const [editingCycle, setEditingCycle] = useState<ReproductiveCycle | null>(null);
 
-  const { user, isAuthenticated, isLoading, logout } = useAuth();
+  const { user, isAuthenticated, isLoading: isAuthLoading, logout } = useAuth();
   const { filteredCycles, activeProducer } = useProducerData(state);
 
   const [showProducerChoice, setShowProducerChoice] = useState(false);
@@ -51,59 +61,19 @@ const App: React.FC = () => {
 
   const isNoProducers = state.producers.length === 0;
   const isNoProducerActive = !state.activeProducerId;
-  const [dataLoaded, setDataLoaded] = useState(false);
 
-  useEffect(() => {
-    // Carregar TODOS os dados do Supabase ao autenticar
-    if (isAuthenticated) {
-      loadStateFromSupabase().then(supabaseState => {
-        // Se o Supabase tem dados, usa-os; senão, migra o localStorage
-        if (supabaseState.producers.length > 0 || supabaseState.cycles.length > 0) {
-          setState(supabaseState);
-        } else {
-          // Primeira vez: migrar dados locais para o Supabase
-          const localState = loadState();
-          if (localState.producers.length > 0) {
-            setState(localState);
-            saveStateToSupabase(localState);
-          }
-        }
-        setDataLoaded(true);
-      });
-    } else {
-      setDataLoaded(true);
-    }
-  }, [isAuthenticated]);
-
-  useEffect(() => {
-    // Salvar no localStorage (backup) e no Supabase (persistência real)
-    // SÓ salvar após os dados terem sido carregados do Supabase
-    saveState(state);
-    if (isAuthenticated && dataLoaded) {
-      saveStateToSupabase(state);
-    }
-  }, [state, isAuthenticated, dataLoaded]);
-
-
-
+  // Sincronização de navegação: abrir aba de produtores se não houver produtores
   useEffect(() => {
     if (isNoProducers && activeTab !== 'producers' && activeTab !== 'settings') {
-      // Use a microtask or timeout to avoid synchronous setState in effect warning if needed, 
-      // but usually just ensuring it's not a cascading render is enough.
-      // However, the linter is strict.
       const timer = setTimeout(() => setActiveTab('producers'), 0);
       return () => clearTimeout(timer);
     }
   }, [isNoProducers, activeTab]);
 
-  const handleUpdateSettings = useCallback((settings: AppSettings) => {
-    setState(prev => ({ ...prev, settings }));
-  }, []);
-
   const handleImportData = useCallback((newData: AppState) => {
     setState(newData);
     setActiveTab('dashboard');
-  }, []);
+  }, [setState]);
 
   const handleClearHistory = useCallback(() => {
     localStorage.clear();
@@ -111,108 +81,14 @@ const App: React.FC = () => {
   }, []);
 
   const handleSaveCycle = useCallback((cycle: ReproductiveCycle) => {
-    setState(prev => {
-      // 1. Update Producers Database with new sows
-      const updatedProducers = prev.producers.map(p => {
-        if (p.id === cycle.producerId) {
-          const existingSowIds = new Set(p.sows.map(s => s.id));
-          const newSows = cycle.sows.filter(s => !existingSowIds.has(s.id));
-          return {
-            ...p,
-            sows: [...p.sows, ...newSows.map(s => ({ ...s, farrowing: undefined }))] // Save base sow data
-          };
-        }
-        return p;
-      });
-
-      // 2. Update Cycles
-      const exists = prev.cycles.find(c => c.id === cycle.id);
-      let newCycles;
-      if (exists) {
-        newCycles = prev.cycles.map(c => c.id === cycle.id ? cycle : c);
-      } else {
-        newCycles = [cycle, ...prev.cycles];
-      }
-
-      return {
-        ...prev,
-        producers: updatedProducers,
-        cycles: newCycles
-      };
-    });
+    saveCycle(cycle);
     setActiveTab('dashboard');
     setEditingCycle(null);
-  }, []);
-
-  const handleUpdateCycleInState = useCallback((updatedCycle: ReproductiveCycle) => {
-    setState(prev => {
-      const oldCycle = prev.cycles.find(c => c.id === updatedCycle.id);
-
-      const updatedProducers = prev.producers.map(p => {
-        if (p.id === updatedCycle.producerId) {
-          const newSows = p.sows.map(sow => {
-            const cycleSow = updatedCycle.sows.find(s => s.id === sow.id);
-            if (cycleSow && cycleSow.farrowing) {
-              const newSow = { ...sow };
-
-              // Atualizar indicadores da matriz a partir do parto
-              newSow.lastFarrowingDate = cycleSow.farrowing.actualDate;
-
-              // Se tiver desmame
-              if (cycleSow.farrowing.weaningDate) {
-                newSow.lastWeaningDate = cycleSow.farrowing.weaningDate;
-              }
-
-              // Recalcular produtividade anual: incrementar Parity apenas se for um PARTO novo
-              const oldCycleSow = oldCycle?.sows.find(s => s.id === sow.id);
-              const isNewFarrowing = !oldCycleSow?.farrowing && cycleSow.farrowing;
-              if (isNewFarrowing && cycleSow.farrowing.outcome === 'Nascimento') {
-                newSow.parity = (newSow.parity || 0) + 1;
-              }
-
-              return newSow;
-            }
-            return sow;
-          });
-          return { ...p, sows: newSows };
-        }
-        return p;
-      });
-
-      return {
-        ...prev,
-        producers: updatedProducers,
-        cycles: prev.cycles.map(c => c.id === updatedCycle.id ? updatedCycle : c)
-      };
-    });
-  }, []);
-
-  const handleUpdateState = useCallback((newState: Partial<AppState>) => {
-    if (newState.activeProducerId && newState.activeProducerId !== state.activeProducerId) {
-      const producer = state.producers.find(p => p.id === newState.activeProducerId);
-
-      setState(prev => ({
-        ...prev,
-        ...newState,
-        // Não sobrescrevemos cycles puramente por producer aqui, 
-        // mantemos a lista global vinda do loadState/storage
-        property: producer ? {
-          ownerName: producer.name,
-          contact: producer.contact,
-          location: producer.location
-        } : prev.property
-      }));
-    } else {
-      setState(prev => ({ ...prev, ...newState }));
-    }
-  }, [state.activeProducerId, state.producers]);
+  }, [saveCycle]);
 
   const handleDeleteCycle = (id: string) => {
     if (window.confirm('Tem certeza que deseja excluir este ciclo?')) {
-      setState(prev => ({
-        ...prev,
-        cycles: prev.cycles.filter(c => c.id !== id)
-      }));
+      deleteCycle(id);
     }
   };
 
@@ -222,28 +98,20 @@ const App: React.FC = () => {
   };
 
   useEffect(() => {
-    const handleStartWizard = () => {
-      setActiveTab('producers');
-    };
+    const handleStartWizard = () => setActiveTab('producers');
     window.addEventListener('start-wizard', handleStartWizard);
     return () => window.removeEventListener('start-wizard', handleStartWizard);
   }, []);
 
-  const handleNewProducerClick = () => {
-    setShowProducerChoice(true);
-  };
+  const handleNewProducerClick = () => setShowProducerChoice(true);
 
   const handleChoice = (type: 'existing' | 'new') => {
     setShowProducerChoice(false);
     setActiveTab('producers');
-    if (type === 'new') {
-      setForceAddProducer(true);
-    } else {
-      setForceAddProducer(false);
-    }
+    setForceAddProducer(type === 'new');
   };
 
-  if (isLoading) {
+  if (isAuthLoading || (isAuthenticated && isAppLoading)) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
         <motion.div
@@ -467,8 +335,7 @@ const App: React.FC = () => {
                       </header>
 
                       <StatsDashboard
-                        state={state}
-                        onSelectProducer={(id) => setState(prev => ({ ...prev, activeProducerId: id }))}
+                        onSelectProducer={(id) => updateState({ activeProducerId: id })}
                       />
 
                       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -477,14 +344,12 @@ const App: React.FC = () => {
                             cycles={filteredCycles.slice(0, 5)}
                             onDelete={handleDeleteCycle}
                             onEdit={handleEditCycle}
-                            onUpdate={handleUpdateCycleInState}
                             title={isNoProducerActive ? "Atividades Recentes (Geral)" : `Atividades de ${activeProducer?.name}`}
-                            settings={state.settings}
                           />
                         </div>
                         <div className="space-y-8">
-                          <SmartInsights state={state} />
-                          <WeatherWidget location={state.property.location} />
+                          <SmartInsights />
+                          <WeatherWidget location={activeProducer?.location || state.property.location} />
                         </div>
                       </div>
                     </>
@@ -507,24 +372,20 @@ const App: React.FC = () => {
                     </div>
                   </div>
                   <ScheduleTable
-                    cycles={filteredCycles}
                     onEdit={handleEditCycle}
                   />
                 </div>
               )}
 
               {activeTab === 'piglets' && (
-                <PigletModule state={state} onUpdateCycle={handleUpdateCycleInState} />
+                <PigletModule />
               )}
 
               {activeTab === 'producers' && (
                 <ProducerModule
-                  state={state}
-                  onUpdateState={handleUpdateState}
                   setActiveTab={setActiveTab}
                   initialIsAdding={forceAddProducer}
                   onAddHandled={() => setForceAddProducer(false)}
-                  onSaveCycle={handleSaveCycle}
                   editingCycle={editingCycle}
                   setEditingCycle={setEditingCycle}
                   technicianName={user?.name}
@@ -532,7 +393,7 @@ const App: React.FC = () => {
               )}
 
               {activeTab === 'indicators' && (
-                <AdvancedIndicators state={state} />
+                <AdvancedIndicators />
               )}
 
               {activeTab === 'history' && (
@@ -541,13 +402,10 @@ const App: React.FC = () => {
                     {isNoProducerActive ? 'Histórico Geral de Ciclos' : `Histórico: ${activeProducer?.name}`}
                   </h2>
                   <CycleList
-                    cycles={filteredCycles}
                     onDelete={handleDeleteCycle}
                     onEdit={handleEditCycle}
-                    onUpdate={handleUpdateCycleInState}
                     showAll
                     title={isNoProducerActive ? "Todos os Ciclos Registrados" : `Ciclos de ${activeProducer?.name}`}
-                    settings={state.settings}
                   />
                 </div>
               )}
@@ -555,12 +413,7 @@ const App: React.FC = () => {
               {activeTab === 'settings' && (
                 <div className="space-y-6">
                   <h2 className="text-3xl font-black text-slate-800 tracking-tight">Definições do Sistema</h2>
-                  <SettingsManager
-                    state={state}
-                    onUpdateSettings={handleUpdateSettings}
-                    onImportData={handleImportData}
-                    onClearHistory={handleClearHistory}
-                  />
+                  <SettingsManager />
                 </div>
               )}
             </React.Suspense>

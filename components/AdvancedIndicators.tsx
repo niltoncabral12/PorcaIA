@@ -1,12 +1,12 @@
 
 import React from 'react';
 import { AppState } from '../types';
-import { 
-  TrendingUp, 
-  Users, 
-  Activity, 
-  BarChart3, 
-  Award, 
+import {
+  TrendingUp,
+  Users,
+  Activity,
+  BarChart3,
+  Award,
   ArrowUpRight,
   ArrowDownRight,
   Zap,
@@ -14,25 +14,26 @@ import {
   FileDown
 } from 'lucide-react';
 import { generateReproductiveReport } from '../services/pdfService';
-import { 
-  BarChart, 
-  Bar, 
-  XAxis, 
-  YAxis, 
-  CartesianGrid, 
-  Tooltip, 
-  ResponsiveContainer, 
-  LineChart, 
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  LineChart,
   Line,
   Cell
 } from 'recharts';
 import { motion } from 'framer-motion';
 
-interface AdvancedIndicatorsProps {
-  state: AppState;
-}
+import { useApp } from '../context/AppContext';
 
-const AdvancedIndicators: React.FC<AdvancedIndicatorsProps> = React.memo(({ state }) => {
+interface AdvancedIndicatorsProps { }
+
+const AdvancedIndicators: React.FC<AdvancedIndicatorsProps> = React.memo(() => {
+  const { state } = useApp();
   // 1. Sow Metrics
   const sowStats = React.useMemo(() => {
     const stats: Record<string, {
@@ -86,7 +87,7 @@ const AdvancedIndicators: React.FC<AdvancedIndicatorsProps> = React.memo(({ stat
           const b = stats[breed];
           b.totalBorn += sow.farrowing.totalBorn || 0;
           b.stillborn += sow.farrowing.stillborn || 0;
-          
+
           if (sow.farrowing.piglets) {
             sow.farrowing.piglets.forEach(p => {
               b.totalWeight += p.birthWeight;
@@ -122,7 +123,7 @@ const AdvancedIndicators: React.FC<AdvancedIndicatorsProps> = React.memo(({ stat
           totalBorn += sow.farrowing.totalBorn || 0;
           bornAlive += sow.farrowing.bornAlive || 0;
           totalWeaned += sow.farrowing.weanedCount || 0;
-          
+
           if (sow.farrowing.piglets) {
             sow.farrowing.piglets.forEach(p => {
               if (p.weaningWeight) weaningWeights.push(p.weaningWeight);
@@ -153,7 +154,7 @@ const AdvancedIndicators: React.FC<AdvancedIndicatorsProps> = React.memo(({ stat
           <h2 className="text-4xl font-black text-slate-800 tracking-tight italic uppercase">Super App: Indicadores Avançados</h2>
           <p className="text-slate-500 font-medium text-lg">Inteligência de dados para alta performance reprodutiva.</p>
         </div>
-        <button 
+        <button
           onClick={() => generateReproductiveReport(state)}
           className="flex items-center gap-3 px-8 py-4 bg-[#0f172a] text-white rounded-[2rem] font-black uppercase tracking-[0.1em] hover:bg-slate-800 transition-all shadow-xl shadow-slate-900/20 group"
         >
@@ -230,7 +231,7 @@ const AdvancedIndicators: React.FC<AdvancedIndicatorsProps> = React.memo(({ stat
                     <span className="text-xs font-black text-blue-400">{boar.totalBorn} Leitões</span>
                   </div>
                   <div className="w-full h-2 bg-white/5 rounded-full overflow-hidden">
-                    <motion.div 
+                    <motion.div
                       initial={{ width: 0 }}
                       animate={{ width: `${(boar.totalBorn / (boarStats[0]?.totalBorn || 1)) * 100}%` }}
                       className="h-full bg-blue-500"
@@ -261,11 +262,11 @@ const AdvancedIndicators: React.FC<AdvancedIndicatorsProps> = React.memo(({ stat
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={sowStats.slice(0, 6)}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="id" axisLine={false} tickLine={false} tick={{fontSize: 10, fontWeight: 700, fill: '#94a3b8'}} />
-                <YAxis axisLine={false} tickLine={false} tick={{fontSize: 10, fontWeight: 700, fill: '#94a3b8'}} />
-                <Tooltip 
-                  cursor={{fill: '#f8fafc'}}
-                  contentStyle={{borderRadius: '1rem', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)', fontWeight: 700}}
+                <XAxis dataKey="id" axisLine={false} tickLine={false} tick={{ fontSize: 10, fontWeight: 700, fill: '#94a3b8' }} />
+                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fontWeight: 700, fill: '#94a3b8' }} />
+                <Tooltip
+                  cursor={{ fill: '#f8fafc' }}
+                  contentStyle={{ borderRadius: '1rem', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)', fontWeight: 700 }}
                 />
                 <Bar dataKey="avgBorn" radius={[8, 8, 0, 0]}>
                   {sowStats.slice(0, 6).map((entry, index) => (

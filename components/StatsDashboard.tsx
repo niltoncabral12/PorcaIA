@@ -15,12 +15,13 @@ import {
 import { AppState } from '../types';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Users, Calendar, Target, Activity, Baby, ArrowUpRight, ArrowDownRight, ArrowRight, AlertTriangle, Clock } from 'lucide-react';
-import { differenceInDays, addDays, parseISO } from 'date-fns';
-
+import { parseISO } from 'date-fns';
 import { useProducerData } from '../hooks/useProducerData';
+import { getSowStatusInfo } from '../utils/statusHelpers';
+
+import { useApp } from '../context/AppContext';
 
 interface StatsDashboardProps {
-  state: AppState;
   onSelectProducer?: (id: string) => void;
 }
 
@@ -37,45 +38,23 @@ const getSowAlerts = (state: AppState, isGlobal: boolean) => {
 
   targetProducers.forEach(producer => {
     (producer.sows || []).forEach(sow => {
-      if (sow.status === 'Gestante' || sow.status === 'Lactante') return;
+      const status = getSowStatusInfo(sow, state.cycles, state.settings);
 
-      let baseDate: Date | null = null;
-      let type: 'desmame' | 'cio' = 'cio';
+      // Alertas para Cio (Letra 'E' ou 'I' ou 'P' se estivermos falando de biologia básica)
+      // No StatsDashboard, focamos em porcas que PRECISAM entrar em ciclo ou estão com cio atrasado
+      if (status.letter === 'E' && status.days !== undefined) {
+        const isLate = status.label === 'Cio Atrasado';
+        const alertDays = state.settings.alertDaysAdvance || 2;
 
-      if (sow.lastWeaningDate) {
-        baseDate = parseISO(sow.lastWeaningDate);
-        type = 'desmame';
-      } else if (sow.lastHeatDate) {
-        baseDate = parseISO(sow.lastHeatDate);
-        type = 'cio';
-      } else if (sow.lastFarrowingDate) {
-        baseDate = parseISO(sow.lastFarrowingDate);
-        type = 'cio';
-      }
-
-      if (!baseDate) return;
-
-      let prevDate: Date;
-      if (type === 'desmame') {
-        const intevaloMedio = Math.round((state.settings.heatIntervalMin + state.settings.heatIntervalMax) / 2);
-        prevDate = addDays(baseDate, intevaloMedio);
-      } else {
-        prevDate = addDays(baseDate, state.settings.estrousCycleDays);
-      }
-
-      const diff = differenceInDays(prevDate, today);
-      const isLate = diff < 0;
-      const alertDays = state.settings.alertDaysAdvance || 2;
-      const isAlert = diff <= alertDays && diff >= 0;
-
-      if (isLate || isAlert) {
-        alerts.push({
-          sowId: sow.id,
-          producerName: producer.name,
-          days: Math.abs(diff),
-          isLate,
-          date: prevDate
-        });
+        if (isLate || (status.days <= alertDays)) {
+          alerts.push({
+            sowId: sow.id,
+            producerName: producer.name,
+            days: Math.abs(status.days),
+            isLate,
+            date: status.date ? parseISO(status.date) : new Date()
+          });
+        }
       }
     });
   });
@@ -83,7 +62,8 @@ const getSowAlerts = (state: AppState, isGlobal: boolean) => {
   return alerts.sort((a, b) => a.date.getTime() - b.date.getTime());
 };
 
-const StatsDashboard: React.FC<StatsDashboardProps> = React.memo(({ state, onSelectProducer }) => {
+const StatsDashboard: React.FC<StatsDashboardProps> = React.memo(({ onSelectProducer }) => {
+  const { state } = useApp();
   const { stats, globalStats } = useProducerData(state);
   const isGlobal = !state.activeProducerId;
   const currentStats = isGlobal ? globalStats : stats;
