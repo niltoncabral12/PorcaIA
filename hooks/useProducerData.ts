@@ -2,7 +2,7 @@
 import { useMemo } from 'react';
 import { AppState, ReproductiveCycle, Producer } from '../types';
 
-const calculateStats = (cycles: ReproductiveCycle[], producers: Producer[]) => {
+export const calculateStats = (cycles: ReproductiveCycle[], producers: Producer[]) => {
   let totalBorn = 0;
   let bornAlive = 0;
   let stillborn = 0;
@@ -121,6 +121,7 @@ const calculateStats = (cycles: ReproductiveCycle[], producers: Producer[]) => {
     categoryData,
     boarBreedData,
     totalBorn,
+    totalPigletsCount: totalBorn, // Alias para Dashboard Individual
     bornAlive,
     stillborn,
     mummified,
@@ -141,16 +142,6 @@ export const useProducerData = (state: AppState) => {
     [state.cycles, state.activeProducerId]
   );
 
-  const producerSows = useMemo(() =>
-    activeProducer?.sows || [],
-    [activeProducer]
-  );
-
-  const producerBoars = useMemo(() =>
-    activeProducer?.boars || [],
-    [activeProducer]
-  );
-
   const stats = useMemo(() =>
     calculateStats(filteredCycles, state.producers),
     [filteredCycles, state.producers]
@@ -164,9 +155,28 @@ export const useProducerData = (state: AppState) => {
   return {
     activeProducer,
     filteredCycles,
-    producerSows,
-    producerBoars,
     stats,
     globalStats
   };
+};
+
+export const useIndividualStats = (state: AppState, producerId: string | null) => {
+  return useMemo(() => {
+    const emptyStats = calculateStats([], []);
+    if (!producerId) return { producer: null, cycles: [], individualStats: emptyStats };
+
+    const producer = state.producers.find(p => p.id === producerId);
+    if (!producer) return { producer: null, cycles: [], individualStats: emptyStats };
+
+    const cycles = state.cycles.filter(c => c.producerId === producerId);
+
+    // Calcula estatísticas apenas para este produtor
+    const stats = calculateStats(cycles, [producer]);
+
+    return {
+      producer,
+      cycles,
+      individualStats: stats
+    };
+  }, [state.producers, state.cycles, producerId]);
 };

@@ -2,6 +2,8 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { AppState, Producer, SowData, ReproductiveCycle, BoarData } from '../types';
 import { getCyclesByProducer } from '../services/storage';
 import { getSowStatusInfo } from '../utils/statusHelpers';
+import { useProducerData, useIndividualStats } from '../hooks/useProducerData';
+import PremiumStatCard from './Dashboard/PremiumStatCard';
 const CycleForm = React.lazy(() => import('./CycleForm'));
 import {
   Users,
@@ -29,8 +31,24 @@ import {
   Clock,
   AlertCircle,
   Baby,
-  Thermometer
+  Thermometer,
+  PieChart as PieChartIcon,
+  Target,
+  Sparkles,
+  Zap
 } from 'lucide-react';
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell
+} from 'recharts';
 import { motion, AnimatePresence } from 'framer-motion';
 import { differenceInDays, addDays, parseISO, isAfter, isBefore } from 'date-fns';
 import { formatDate } from '../utils/dateHelpers';
@@ -50,8 +68,6 @@ const getInverseMetricColor = (val: number, good: number, warn: number) => {
   if (val <= warn) return 'text-amber-400';
   return 'text-rose-400';
 };
-
-// Função local getSowStatusInfo removida para usar a versão centralizada em utils/statusHelpers.ts
 
 import { useApp } from '../context/AppContext';
 
@@ -151,6 +167,9 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
   });
 
   const [producerTab, setProducerTab] = useState<'dashboard' | 'matrizes' | 'reprodutores'>('dashboard');
+
+  const { individualStats } = useIndividualStats(state, selectedProducerId || '');
+  const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6'];
 
   const handleAddProducer = () => {
     if (!newProducer.name?.trim()) return;
@@ -392,47 +411,6 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
     return getCyclesByProducer(selectedProducerId);
   }, [selectedProducerId, state.activeProducerId, state.cycles]);
 
-  const calculateProducerStats = (producer: Producer, cycles: ReproductiveCycle[]) => {
-    const totalSows = producer.sows.length;
-    const totalBoars = producer.boars?.length || 0;
-
-    let totalPiglets = 0;
-    let totalBornAlive = 0;
-    let totalWeaned = 0;
-    let totalDeaths = 0;
-    let totalBirths = 0;
-
-    cycles.forEach(c => {
-      c.sows.forEach(s => {
-        if (s.farrowing) {
-          totalBirths++;
-          const bornAlive = s.farrowing.bornAlive || 0;
-          totalBornAlive += bornAlive;
-          totalPiglets += bornAlive;
-          if (s.farrowing.weanedCount) {
-            totalWeaned += s.farrowing.weanedCount;
-          }
-          // Assuming mortality is bornAlive - weanedCount if weaned
-          if (s.farrowing.weanedCount !== undefined) {
-            totalDeaths += (bornAlive - s.farrowing.weanedCount);
-          }
-        }
-      });
-    });
-
-    const birthRate = totalBirths > 0 ? (totalBirths / (totalSows || 1)) * 100 : 0;
-    const mortalityRate = totalBornAlive > 0 ? (totalDeaths / totalBornAlive) * 100 : 0;
-
-    return {
-      totalSows,
-      totalBoars,
-      totalPiglets,
-      totalBornAlive,
-      totalWeaned,
-      birthRate,
-      mortalityRate
-    };
-  };
 
   const handleConfirmRegistration = (producerId: string) => {
     if (window.confirm('Confirmar conclusão da inscrição e pagamento? Isso permitirá o cadastro de animais para este produtor.')) {
@@ -455,15 +433,6 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
     setActiveTab('dashboard');
   };
 
-  const stats = selectedProducer ? calculateProducerStats(selectedProducer, producerCycles) : {
-    totalSows: 0,
-    totalBoars: 0,
-    totalPiglets: 0,
-    totalBornAlive: 0,
-    totalWeaned: 0,
-    birthRate: 0,
-    mortalityRate: 0
-  };
 
   const getSowSummary = (sow: SowData): SowData => {
     // Busca dados históricos e recentes da matriz em todos os ciclos
@@ -739,493 +708,679 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
                     </div>
 
                     {producerTab === 'dashboard' ? (
-                      <div className="space-y-10">
-                        <div className="flex items-center justify-between">
-                          <h4 className="text-sm font-black uppercase tracking-widest text-slate-400">Ações Rápidas</h4>
-                        </div>
-                        {/* 📊 DASHBOARD INDIVIDUAL STATS */}
-                        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
-                          <div className="p-6 glass-card rounded-3xl relative overflow-hidden group">
-                            <div className="absolute -right-4 -top-4 w-16 h-16 bg-blue-500/10 rounded-full blur-xl group-hover:bg-blue-500/20 transition-all" />
-                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 relative z-10">Matrizes</p>
-                            <p className="text-3xl font-black text-slate-800 relative z-10">{stats.totalSows}</p>
-                          </div>
-                          <div className="p-6 glass-card rounded-3xl relative overflow-hidden group">
-                            <div className="absolute -right-4 -top-4 w-16 h-16 bg-violet-500/10 rounded-full blur-xl group-hover:bg-violet-500/20 transition-all" />
-                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 relative z-10">Reprodutores</p>
-                            <p className="text-3xl font-black text-slate-800 relative z-10">{stats.totalBoars}</p>
-                          </div>
-                          <div className="p-6 glass-card border-blue-200/50 bg-blue-50/30 rounded-3xl relative overflow-hidden group">
-                            <div className="absolute -right-4 -top-4 w-16 h-16 bg-blue-400/20 rounded-full blur-xl group-hover:bg-blue-400/30 transition-all" />
-                            <p className="text-[10px] font-black text-blue-500 uppercase tracking-widest mb-2 relative z-10">Leitões</p>
-                            <p className="text-3xl font-black text-gradient-primary relative z-10">{stats.totalPiglets}</p>
-                          </div>
-                          <div className="p-6 glass-card border-emerald-200/50 bg-emerald-50/30 rounded-3xl relative overflow-hidden group">
-                            <div className="absolute -right-4 -top-4 w-16 h-16 bg-emerald-400/20 rounded-full blur-xl group-hover:bg-emerald-400/30 transition-all" />
-                            <p className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-2 relative z-10">Natalidade</p>
-                            <p className="text-3xl font-black text-emerald-700 relative z-10">{stats.birthRate.toFixed(1)}%</p>
-                          </div>
-                          <div className="p-6 glass-card border-rose-200/50 bg-rose-50/30 rounded-3xl relative overflow-hidden group">
-                            <div className="absolute -right-4 -top-4 w-16 h-16 bg-rose-400/20 rounded-full blur-xl group-hover:bg-rose-400/30 transition-all" />
-                            <p className="text-[10px] font-black text-rose-600 uppercase tracking-widest mb-2 relative z-10">Mortalidade</p>
-                            <p className="text-3xl font-black text-rose-700 relative z-10">{stats.mortalityRate.toFixed(1)}%</p>
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 pt-8 border-t border-slate-50">
-                          <div className="p-6 bg-slate-50 rounded-3xl">
-                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Sistema</p>
-                            <p className="text-xl font-black text-slate-800">{selectedProducer.productionSystem}</p>
-                          </div>
-                          <div className="p-6 bg-slate-50 rounded-3xl">
-                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Capacidade</p>
-                            <p className="text-xl font-black text-slate-800">{selectedProducer.installedCapacity || 0} Matrizes</p>
-                          </div>
-                          <div className="p-6 bg-slate-50 rounded-3xl">
-                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Ilha / Município</p>
-                            <p className="text-xl font-black text-slate-800">{selectedProducer.island || '---'} / {selectedProducer.municipality || '---'}</p>
-                          </div>
-                          <div className="p-6 bg-slate-50 rounded-3xl">
-                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">ID Produtor</p>
-                            <p className="text-xl font-black text-blue-600">{selectedProducer.id}</p>
-                          </div>
+                      <div className="space-y-12">
+                        {/* 📊 DASHBOARD INDIVIDUAL PREMIUM */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6">
+                          <PremiumStatCard
+                            label="Matrizes"
+                            value={individualStats.totalSowsCount}
+                            icon={<Users />}
+                            color="text-blue-600"
+                          />
+                          <PremiumStatCard
+                            label="Leitões/Parto"
+                            value={individualStats.avgPigletsPerFarrowing.toFixed(1)}
+                            icon={<Baby />}
+                            color="text-violet-600"
+                            trend={individualStats.avgPigletsPerFarrowing >= 12 ? 'up' : 'down'}
+                          />
+                          <PremiumStatCard
+                            label="Mortalidade"
+                            value={`${individualStats.mortalityRate.toFixed(1)}%`}
+                            icon={<Activity />}
+                            color="text-rose-600"
+                            trend={individualStats.mortalityRate <= 10 ? 'up' : 'down'}
+                            inverseTrend
+                          />
+                          <PremiumStatCard
+                            label="Nascidos Vivos"
+                            value={individualStats.totalPigletsCount}
+                            icon={<Activity />}
+                            color="text-emerald-600"
+                          />
+                          <PremiumStatCard
+                            label="Ciclos Reais"
+                            value={individualStats.activeCyclesCount}
+                            icon={<Calendar />}
+                            color="text-amber-600"
+                          />
                         </div>
 
-                        {selectedProducer.technicalNotes && (
-                          <div className="p-6 bg-blue-50/50 rounded-3xl border border-blue-100">
-                            <p className="text-[10px] font-black text-blue-400 uppercase tracking-widest mb-2">Observações Técnicas</p>
-                            <p className="text-sm text-slate-600 font-medium leading-relaxed">{selectedProducer.technicalNotes}</p>
+                        {/* GRÁFICOS INDIVIDUAIS */}
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                          <motion.div
+                            initial={{ opacity: 0, scale: 0.98 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            className="glass-panel p-8 rounded-[2.5rem] shadow-sm border border-white/60 group"
+                          >
+                            <div className="flex items-center justify-between mb-8">
+                              <div className="flex items-center gap-3">
+                                <div className="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center text-blue-600">
+                                  <TrendingUp size={20} />
+                                </div>
+                                <h3 className="text-lg font-black text-slate-800 uppercase tracking-tight italic">Evolução de Ciclos</h3>
+                              </div>
+                            </div>
+
+                            <div className="h-64 w-full">
+                              <ResponsiveContainer width="100%" height="100%">
+                                <BarChart data={individualStats.cyclesByMonth}>
+                                  <defs>
+                                    <linearGradient id="indBarGrad" x1="0" y1="0" x2="0" y2="1">
+                                      <stop offset="0%" stopColor="#3b82f6" stopOpacity={1} />
+                                      <stop offset="100%" stopColor="#3b82f6" stopOpacity={0.6} />
+                                    </linearGradient>
+                                  </defs>
+                                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                                  <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#94a3b8', fontWeight: 700 }} />
+                                  <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#94a3b8', fontWeight: 700 }} />
+                                  <Tooltip contentStyle={{ borderRadius: '20px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }} />
+                                  <Bar dataKey="value" fill="url(#indBarGrad)" radius={[6, 6, 0, 0]} barSize={40} />
+                                </BarChart>
+                              </ResponsiveContainer>
+                            </div>
+                          </motion.div>
+
+                          <motion.div
+                            initial={{ opacity: 0, scale: 0.98 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            className="glass-panel p-8 rounded-[2.5rem] shadow-sm border border-white/60"
+                          >
+                            <div className="flex items-center justify-between mb-8">
+                              <div className="flex items-center gap-3">
+                                <div className="w-10 h-10 bg-violet-50 rounded-xl flex items-center justify-center text-violet-600">
+                                  <PieChartIcon size={20} />
+                                </div>
+                                <h3 className="text-lg font-black text-slate-800 uppercase tracking-tight italic">Categorias</h3>
+                              </div>
+                            </div>
+
+                            <div className="h-64 w-full flex items-center justify-center gap-6">
+                              <div className="w-1/2 h-full">
+                                <ResponsiveContainer width="100%" height="100%">
+                                  <PieChart>
+                                    <Pie
+                                      data={individualStats.categoryData}
+                                      innerRadius={50}
+                                      outerRadius={75}
+                                      paddingAngle={5}
+                                      dataKey="value"
+                                      stroke="none"
+                                    >
+                                      {individualStats.categoryData.map((_entry: any, index: number) => (
+                                        <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                                      ))}
+                                    </Pie>
+                                    <Tooltip contentStyle={{ borderRadius: '20px', border: 'none' }} />
+                                  </PieChart>
+                                </ResponsiveContainer>
+                              </div>
+                              <div className="w-1/2 flex flex-col gap-2">
+                                {individualStats.categoryData.map((entry: any, index: number) => (
+                                  <div key={entry.name} className="flex items-center justify-between p-2 bg-white/40 rounded-xl border border-white/60">
+                                    <div className="flex items-center gap-2">
+                                      <div className="w-2 h-2 rounded-full" style={{ backgroundColor: COLORS[index % COLORS.length] }}></div>
+                                      <span className="text-[10px] font-black text-slate-600 uppercase tracking-tighter">{entry.name}</span>
+                                    </div>
+                                    <span className="text-xs font-black text-slate-900">{entry.value}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          </motion.div>
+                        </div>
+
+                        {/* INFO CARDS AND NOTES */}
+                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                          <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-6">
+                            <div className="p-6 bg-white rounded-3xl border border-slate-100 shadow-sm flex flex-col justify-between">
+                              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">Sistema de Produção</p>
+                              <div className="flex items-center gap-3">
+                                <div className="w-10 h-10 bg-slate-50 rounded-xl flex items-center justify-center text-slate-400">
+                                  <Activity size={20} />
+                                </div>
+                                <p className="text-xl font-black text-slate-800">{selectedProducer.productionSystem}</p>
+                              </div>
+                            </div>
+                            <div className="p-6 bg-white rounded-3xl border border-slate-100 shadow-sm flex flex-col justify-between">
+                              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">Capacidade Instalada</p>
+                              <div className="flex items-center gap-3">
+                                <div className="w-10 h-10 bg-slate-50 rounded-xl flex items-center justify-center text-slate-400">
+                                  <Target size={20} />
+                                </div>
+                                <p className="text-xl font-black text-slate-800">{selectedProducer.installedCapacity || 0} <span className="text-xs text-slate-400 font-bold uppercase ml-1">Matrizes</span></p>
+                              </div>
+                            </div>
+                            <div className="p-6 bg-white rounded-3xl border border-slate-100 shadow-sm flex flex-col justify-between">
+                              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">Geografia</p>
+                              <div className="flex items-center gap-2">
+                                <span className="px-3 py-1 bg-slate-100 rounded-lg text-[10px] font-black text-slate-600 uppercase tracking-tight">{selectedProducer.island || 'Ilha N/D'}</span>
+                                <span className="px-3 py-1 bg-blue-50 rounded-lg text-[10px] font-black text-blue-600 uppercase tracking-tight">{selectedProducer.municipality || 'Mun. N/D'}</span>
+                              </div>
+                            </div>
                           </div>
-                        )}
+
+                          {selectedProducer.technicalNotes && (
+                            <div className="p-6 bg-blue-600 rounded-3xl shadow-lg shadow-blue-600/20 text-white relative overflow-hidden group">
+                              <Sparkles size={64} className="absolute -top-4 -right-4 text-white/10 group-hover:scale-125 transition-transform duration-500" />
+                              <p className="text-[10px] font-black text-blue-200 uppercase tracking-widest mb-3 relative z-10">Observações Técnicas</p>
+                              <p className="text-sm font-bold leading-relaxed relative z-10">{selectedProducer.technicalNotes}</p>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Demanda por Raça de Macho (Sémen) - Individual */}
+                        <motion.div
+                          initial={{ opacity: 0, y: 20 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          className="glass-panel p-8 rounded-[2.5rem] shadow-sm border border-white/60 mb-12"
+                        >
+                          <div className="flex items-center justify-between mb-8">
+                            <div className="flex items-center gap-3">
+                              <div className="w-10 h-10 bg-emerald-50 rounded-xl flex items-center justify-center text-emerald-600">
+                                <Zap size={20} />
+                              </div>
+                              <h3 className="text-lg font-black text-slate-800 uppercase tracking-tight italic">Genética Utilizada (Sêmen)</h3>
+                            </div>
+                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Distribuição por Raça</p>
+                          </div>
+
+                          <div className="h-48 w-full">
+                            <ResponsiveContainer width="100%" height="100%">
+                              <BarChart
+                                layout="vertical"
+                                data={individualStats.boarBreedData}
+                                margin={{ top: 5, right: 30, left: 40, bottom: 5 }}
+                              >
+                                <defs>
+                                  <linearGradient id="boarBarGradInd" x1="0" y1="0" x2="1" y2="0">
+                                    <stop offset="0%" stopColor="#10b981" stopOpacity={0.8} />
+                                    <stop offset="100%" stopColor="#10b981" stopOpacity={1} />
+                                  </linearGradient>
+                                </defs>
+                                <CartesianGrid strokeDasharray="3 3" horizontal={true} vertical={false} stroke="#f1f5f9" />
+                                <XAxis type="number" axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#94a3b8', fontWeight: 700 }} />
+                                <YAxis
+                                  type="category"
+                                  dataKey="name"
+                                  axisLine={false}
+                                  tickLine={false}
+                                  tick={{ fontSize: 10, fill: '#475569', fontWeight: 800 }}
+                                  width={100}
+                                />
+                                <Tooltip
+                                  contentStyle={{ borderRadius: '20px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}
+                                  cursor={{ fill: '#f8fafc', radius: 10 }}
+                                />
+                                <Bar dataKey="value" radius={[0, 10, 10, 0]} barSize={20}>
+                                  {individualStats.boarBreedData.map((_entry: any, index: number) => (
+                                    <Cell key={`cell-boar-ind-${index}`} fill={COLORS[index % COLORS.length]} />
+                                  ))}
+                                </Bar>
+                              </BarChart>
+                            </ResponsiveContainer>
+                          </div>
+                        </motion.div>
 
                         {/* 📋 HISTÓRICO REPRODUTIVO */}
-                        <div className="pt-8 border-t border-slate-50">
-                          <h4 className="text-xl font-black text-slate-800 uppercase tracking-tight italic mb-6">Histórico Reprodutivo</h4>
+                        <div className="pt-2">
+                          <div className="flex items-center justify-between mb-8">
+                            <div className="flex items-center gap-3">
+                              <div className="w-2 h-6 bg-slate-900 rounded-full" />
+                              <h4 className="text-xl font-black text-slate-800 uppercase tracking-tight italic">Ciclos de Produção</h4>
+                            </div>
+                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] bg-slate-50 px-4 py-2 rounded-full border border-slate-100">
+                              {producerCycles.length} Ciclos Registados
+                            </p>
+                          </div>
+
                           {producerCycles.length > 0 ? (
-                            <div className="space-y-4 content-visibility-auto optimize-gpu">
-                              {producerCycles.map(cycle => (
-                                <div key={cycle.id} className="p-6 bg-slate-50 rounded-[2rem] border border-slate-100 flex items-center justify-between">
-                                  <div className="flex items-center gap-4">
-                                    <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center text-blue-600 shadow-sm">
-                                      <Calendar size={24} />
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                              {producerCycles.map((cycle, idx) => (
+                                <motion.div
+                                  key={cycle.id}
+                                  initial={{ opacity: 0, scale: 0.95 }}
+                                  animate={{ opacity: 1, scale: 1 }}
+                                  transition={{ delay: idx * 0.05 }}
+                                  className="p-6 bg-white rounded-3xl border border-slate-100 shadow-sm hover:shadow-md transition-all group/cycle"
+                                >
+                                  <div className="flex items-start justify-between mb-4">
+                                    <div className="flex items-center gap-3">
+                                      <div className="w-10 h-10 bg-slate-50 rounded-xl flex items-center justify-center text-slate-400 group-hover/cycle:bg-blue-600 group-hover/cycle:text-white transition-all">
+                                        <Calendar size={20} />
+                                      </div>
+                                      <div>
+                                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest leading-none">Iniciado em</p>
+                                        <p className="text-sm font-black text-slate-800 mt-1">{new Date(cycle.startDate).toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' })}</p>
+                                      </div>
                                     </div>
-                                    <div>
-                                      <p className="font-black text-slate-800">Ciclo iniciado em {new Date(cycle.startDate).toLocaleDateString()}</p>
-                                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                                        {cycle.sows.length} Matrizes • {cycle.inseminationType}
-                                      </p>
+                                    <span className={`px-3 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest ${cycle.status === 'completed' ? 'bg-emerald-50 text-emerald-600' : 'bg-blue-50 text-blue-600'}`}>
+                                      {cycle.status === 'active' ? '● Em Curso' : '✓ Concluído'}
+                                    </span>
+                                  </div>
+
+                                  <div className="flex items-center gap-4 py-4 border-y border-slate-50">
+                                    <div className="flex-1">
+                                      <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Matrizes</p>
+                                      <p className="text-lg font-black text-slate-700">{cycle.sows.length}</p>
+                                    </div>
+                                    <div className="w-px h-8 bg-slate-100" />
+                                    <div className="flex-[2]">
+                                      <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Inseminação</p>
+                                      <p className="text-xs font-bold text-slate-600 truncate">{cycle.inseminationType}</p>
                                     </div>
                                   </div>
-                                  <div className="flex items-center gap-2">
-                                    <span className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest ${cycle.status === 'completed' ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700'}`}>
-                                      {cycle.status}
-                                    </span>
+
+                                  <div className="flex items-center justify-end gap-2 mt-4">
                                     <button
                                       onClick={() => {
                                         setEditingCycle(cycle);
                                         setIsAddingCycle(true);
                                       }}
-                                      className="p-2 text-slate-300 hover:text-blue-600 transition-colors"
-                                      title="Editar Ciclo"
+                                      className="flex items-center gap-2 px-4 py-2 bg-slate-50 text-slate-400 rounded-xl hover:bg-blue-50 hover:text-blue-600 transition-all text-[10px] font-black uppercase tracking-widest"
                                     >
-                                      <Edit3 size={18} />
+                                      <Edit3 size={14} /> Editar
                                     </button>
                                     <button
                                       onClick={() => handleDeleteCycle(cycle.id)}
                                       className="p-2 text-slate-300 hover:text-rose-600 transition-colors"
-                                      title="Excluir Ciclo"
                                     >
-                                      <Trash2 size={18} />
+                                      <Trash2 size={16} />
                                     </button>
                                   </div>
-                                </div>
+                                </motion.div>
                               ))}
                             </div>
                           ) : (
-                            <div className="p-12 text-center bg-slate-50 rounded-[2rem] border border-dashed border-slate-200">
-                              <p className="text-slate-400 font-bold">Nenhum histórico reprodutivo registrado.</p>
+                            <div className="p-16 text-center bg-slate-50/50 rounded-[3rem] border-2 border-dashed border-slate-200">
+                              <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center text-slate-200 mx-auto mb-4">
+                                <Calendar size={32} />
+                              </div>
+                              <p className="text-slate-400 font-black uppercase tracking-widest text-sm">Sem Histórico Registado</p>
+                              <p className="text-xs text-slate-300 mt-2 font-medium">Inicie um novo ciclo para começar o acompanhamento.</p>
                             </div>
                           )}
                         </div>
                       </div>
-                    ) : producerTab === 'matrizes' ? (
-                      <div className="space-y-8">
-                        {/* Sow Management */}
-                        <div className="glass-card rounded-[2.5rem] overflow-hidden shadow-lg shadow-slate-200/20 border border-white/60 relative" id="sow-form-anchor">
-                          <header className="p-8 border-b border-slate-200/50 flex flex-col md:flex-row md:items-center justify-between bg-white/40 backdrop-blur-md gap-4">
-                            <div className="flex items-center gap-4">
-                              <div className="w-12 h-12 bg-gradient-to-br from-emerald-400 to-teal-500 rounded-2xl flex items-center justify-center text-white shadow-lg shadow-emerald-500/30">
-                                <PiggyBank size={24} />
+                    ) :
+                      producerTab === 'matrizes' ? (
+                        <div className="space-y-8">
+                          {/* Sow Management */}
+                          <div className="glass-card rounded-[2.5rem] overflow-hidden shadow-lg shadow-slate-200/20 border border-white/60 relative" id="sow-form-anchor">
+                            <header className="p-8 border-b border-slate-200/50 flex flex-col md:flex-row md:items-center justify-between bg-white/40 backdrop-blur-md gap-4">
+                              <div className="flex items-center gap-4">
+                                <div className="w-12 h-12 bg-gradient-to-br from-emerald-400 to-teal-500 rounded-2xl flex items-center justify-center text-white shadow-lg shadow-emerald-500/30">
+                                  <PiggyBank size={24} />
+                                </div>
+                                <div>
+                                  <h3 className="text-2xl font-black uppercase tracking-tight italic text-slate-800">Matrizes Oficiais</h3>
+                                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">Gerencie e selecione animais para novos ciclos</p>
+                                </div>
                               </div>
-                              <div>
-                                <h3 className="text-2xl font-black uppercase tracking-tight italic text-slate-800">Matrizes Oficiais</h3>
-                                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">Gerencie e selecione animais para novos ciclos</p>
-                              </div>
-                            </div>
 
-                            <AnimatePresence>
-                              {selectedSowIds.length > 0 && (
-                                <motion.button
-                                  initial={{ opacity: 0, scale: 0.9, x: 20 }}
-                                  animate={{ opacity: 1, scale: 1, x: 0 }}
-                                  exit={{ opacity: 0, scale: 0.9, x: 20 }}
-                                  onClick={() => {
-                                    const batchSows = selectedProducer.sows.filter(s => selectedSowIds.includes(s.id));
-                                    setPreSelectedSows(batchSows);
-                                    setIsAddingCycle(true);
-                                    setSelectedSowIds([]); // Limpa a seleção após iniciar
-                                  }}
-                                  className="bg-blue-600 hover:bg-blue-700 text-white px-8 py-4 rounded-2xl text-xs font-black uppercase tracking-widest flex items-center gap-3 transition-all shadow-xl shadow-blue-500/30 ring-4 ring-blue-500/10"
-                                >
-                                  <RefreshCcw size={18} className="animate-spin-slow" /> Iniciar Ciclo em Lote ({selectedSowIds.length})
-                                </motion.button>
-                              )}
-                            </AnimatePresence>
-                          </header>
+                              <AnimatePresence>
+                                {selectedSowIds.length > 0 && (
+                                  <motion.button
+                                    initial={{ opacity: 0, scale: 0.9, x: 20 }}
+                                    animate={{ opacity: 1, scale: 1, x: 0 }}
+                                    exit={{ opacity: 0, scale: 0.9, x: 20 }}
+                                    onClick={() => {
+                                      const batchSows = selectedProducer.sows.filter(s => selectedSowIds.includes(s.id));
+                                      setPreSelectedSows(batchSows);
+                                      setIsAddingCycle(true);
+                                      setSelectedSowIds([]); // Limpa a seleção após iniciar
+                                    }}
+                                    className="bg-blue-600 hover:bg-blue-700 text-white px-8 py-4 rounded-2xl text-xs font-black uppercase tracking-widest flex items-center gap-3 transition-all shadow-xl shadow-blue-500/30 ring-4 ring-blue-500/10"
+                                  >
+                                    <RefreshCcw size={18} className="animate-spin-slow" /> Iniciar Ciclo em Lote ({selectedSowIds.length})
+                                  </motion.button>
+                                )}
+                              </AnimatePresence>
+                            </header>
 
-                          <div className="p-8 bg-slate-50/50 backdrop-blur-sm border-b border-slate-200/50">
-                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-                              <div className="space-y-2">
-                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">BRINCO (ID)</label>
-                                <input
-                                  type="text"
-                                  className="w-full px-5 py-3 bg-white border border-slate-200 rounded-xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600"
-                                  placeholder="Ex: P-101"
-                                  value={newSow.id}
-                                  onChange={e => setNewSow({ ...newSow, id: e.target.value })}
-                                />
-                              </div>
-                              <div className="space-y-2">
-                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Raça</label>
-                                <select
-                                  className="w-full px-5 py-3 bg-white border border-slate-200 rounded-xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600 appearance-none"
-                                  value={newSow.breed}
-                                  onChange={e => setNewSow({ ...newSow, breed: e.target.value })}
-                                >
-                                  {state.settings.sowBreeds.map(b => <option key={b} value={b}>{b}</option>)}
-                                </select>
-                              </div>
-                              <div className="space-y-2">
-                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Categoria</label>
-                                <select
-                                  className="w-full px-5 py-3 bg-white border border-slate-200 rounded-xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600 appearance-none"
-                                  value={newSow.category}
-                                  onChange={e => {
-                                    const newCat = e.target.value as 'Nulípara' | 'Multípara';
-                                    setNewSow({
-                                      ...newSow,
-                                      category: newCat,
-                                      parity: newCat === 'Nulípara' ? 1 : 2
-                                    });
-                                  }}
-                                >
-                                  <option value="Nulípara">Nulípara</option>
-                                  <option value="Multípara">Multípara</option>
-                                </select>
-                              </div>
-                              <div className="space-y-2">
-                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Ordem Parto</label>
-                                {newSow.category === 'Nulípara' ? (
+                            <div className="p-8 bg-slate-50/50 backdrop-blur-sm border-b border-slate-200/50">
+                              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+                                <div className="space-y-2">
+                                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">BRINCO (ID)</label>
                                   <input
                                     type="text"
-                                    className="w-full px-5 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-400 outline-none cursor-not-allowed"
-                                    value="1º Parto"
-                                    readOnly
+                                    className="w-full px-5 py-3 bg-white border border-slate-200 rounded-xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600"
+                                    placeholder="Ex: P-101"
+                                    value={newSow.id}
+                                    onChange={e => setNewSow({ ...newSow, id: e.target.value })}
                                   />
-                                ) : (
+                                </div>
+                                <div className="space-y-2">
+                                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Raça</label>
                                   <select
-                                    className="w-full px-5 py-3 bg-white border border-slate-200 rounded-xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600 appearance-none cursor-pointer"
-                                    value={newSow.parity}
-                                    onChange={e => setNewSow({ ...newSow, parity: parseInt(e.target.value) || 2 })}
+                                    className="w-full px-5 py-3 bg-white border border-slate-200 rounded-xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600 appearance-none"
+                                    value={newSow.breed}
+                                    onChange={e => setNewSow({ ...newSow, breed: e.target.value })}
                                   >
-                                    {[2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => (
-                                      <option key={n} value={n}>{n}º Parto</option>
-                                    ))}
+                                    {state.settings.sowBreeds.map(b => <option key={b} value={b}>{b}</option>)}
                                   </select>
-                                )}
+                                </div>
+                                <div className="space-y-2">
+                                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Categoria</label>
+                                  <select
+                                    className="w-full px-5 py-3 bg-white border border-slate-200 rounded-xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600 appearance-none"
+                                    value={newSow.category}
+                                    onChange={e => {
+                                      const newCat = e.target.value as 'Nulípara' | 'Multípara';
+                                      setNewSow({
+                                        ...newSow,
+                                        category: newCat,
+                                        parity: newCat === 'Nulípara' ? 1 : 2
+                                      });
+                                    }}
+                                  >
+                                    <option value="Nulípara">Nulípara</option>
+                                    <option value="Multípara">Multípara</option>
+                                  </select>
+                                </div>
+                                <div className="space-y-2">
+                                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Ordem Parto</label>
+                                  {newSow.category === 'Nulípara' ? (
+                                    <input
+                                      type="text"
+                                      className="w-full px-5 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-400 outline-none cursor-not-allowed"
+                                      value="1º Parto"
+                                      readOnly
+                                    />
+                                  ) : (
+                                    <select
+                                      className="w-full px-5 py-3 bg-white border border-slate-200 rounded-xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600 appearance-none cursor-pointer"
+                                      value={newSow.parity}
+                                      onChange={e => setNewSow({ ...newSow, parity: parseInt(e.target.value) || 2 })}
+                                    >
+                                      {[2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => (
+                                        <option key={n} value={n}>{n}º Parto</option>
+                                      ))}
+                                    </select>
+                                  )}
+                                </div>
+                                <div className="flex items-end gap-2 md:col-span-2 lg:col-span-1">
+                                  <button
+                                    onClick={() => handleAddSowToProducer(selectedProducer.id)}
+                                    className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-black py-3.5 rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20"
+                                  >
+                                    <Plus size={20} /> {editingSow ? 'Salvar Alterações' : 'Cadastrar'}
+                                  </button>
+                                  <button
+                                    onClick={() => handleAddSowToProducer(selectedProducer.id, true)}
+                                    className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-black py-3.5 rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-blue-500/20"
+                                    title="Cadastrar e Iniciar Ciclo"
+                                  >
+                                    <RefreshCcw size={20} />
+                                  </button>
+                                </div>
                               </div>
-                              <div className="flex items-end gap-2 md:col-span-2 lg:col-span-1">
+                            </div>
+
+                            <div className="overflow-x-auto bg-white/30 backdrop-blur-md content-visibility-auto optimize-gpu">
+                              <table className="w-full text-left">
+                                <thead>
+                                  <tr className="bg-slate-100/50 backdrop-blur-md text-[11px] font-black text-slate-500 uppercase tracking-[0.2em] border-y border-slate-200/50">
+                                    <th className="py-6 px-10 w-10">
+                                      <input
+                                        type="checkbox"
+                                        className="w-5 h-5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 transition-all cursor-pointer"
+                                        checked={selectedSowIds.length === (selectedProducer?.sows?.length || 0) && (selectedProducer?.sows?.length || 0) > 0}
+                                        onChange={(e) => {
+                                          if (e.target.checked) {
+                                            setSelectedSowIds(selectedProducer?.sows.map(s => s.id) || []);
+                                          } else {
+                                            setSelectedSowIds([]);
+                                          }
+                                        }}
+                                      />
+                                    </th>
+                                    <th className="py-6 px-10">BRINCO</th>
+                                    <th className="py-6 px-10">Raça & Categoria</th>
+                                    <th className="py-6 px-10">Status Biológico</th>
+                                    <th className="py-6 px-10 text-right">Ações</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-200/50">
+                                  {selectedProducer.sows.map(sow => {
+                                    const sowFull = getSowSummary(sow);
+                                    const statusInfo = getSowStatusInfo(sowFull, state.cycles, state.settings);
+                                    const isSelected = (selectedSowIds || []).includes(sow.id);
+                                    return (
+                                      <tr key={sow.id} className={`hover:bg-white/60 transition-colors group ${isSelected ? 'bg-blue-50/50' : ''}`}>
+                                        <td className="py-6 px-10">
+                                          <input
+                                            type="checkbox"
+                                            className="w-5 h-5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 transition-all cursor-pointer"
+                                            checked={isSelected}
+                                            onChange={() => {
+                                              if (isSelected) {
+                                                setSelectedSowIds(selectedSowIds.filter(id => id !== sow.id));
+                                              } else {
+                                                setSelectedSowIds([...selectedSowIds, sow.id]);
+                                              }
+                                            }}
+                                          />
+                                        </td>
+                                        <td className="py-6 px-10">
+                                          <button
+                                            onClick={() => setSelectedSowForDetails(getSowSummary(sowFull))}
+                                            className="font-black text-blue-600 hover:text-blue-800 transition-all flex items-center gap-4 group/btn p-2 -ml-2 rounded-2xl hover:bg-white shadow-sm hover:shadow-md border border-transparent hover:border-blue-100"
+                                          >
+                                            <div className="w-12 h-12 bg-gradient-to-br from-blue-50 to-blue-100 border border-blue-200/50 rounded-2xl flex items-center justify-center group-hover/btn:from-blue-600 group-hover/btn:to-cyan-500 group-hover/btn:text-white group-hover/btn:border-transparent transition-all shadow-sm group-hover/btn:shadow-lg group-hover/btn:shadow-blue-500/30">
+                                              <PiggyBank size={24} />
+                                            </div>
+                                            <div className="flex flex-col items-start translate-y-[-1px]">
+                                              <span className="text-xl tracking-tighter leading-none mb-1 text-slate-800 group-hover/btn:text-blue-700">{sow.id}</span>
+                                              <span className="text-[10px] uppercase font-bold text-slate-400 tracking-widest whitespace-nowrap group-hover/btn:text-blue-500">Dossiê Técnico <ArrowRight size={10} className="inline ml-1 opacity-0 group-hover/btn:opacity-100 group-hover/btn:translate-x-1 transition-all" /></span>
+                                            </div>
+                                          </button>
+                                        </td>
+                                        <td className="py-6 px-10">
+                                          <div className="flex flex-col">
+                                            <span className="font-bold text-slate-600">{sow.breed}</span>
+                                            <span className="text-[10px] font-black text-blue-400 uppercase tracking-widest">{sow.category}</span>
+                                          </div>
+                                        </td>
+                                        <td className="py-6 px-10">
+                                          <div className="flex items-center gap-3">
+                                            <div className={`w-2 h-2 rounded-full animate-pulse ${statusInfo.dotColor}`} />
+                                            <div className="flex flex-col">
+                                              <span className={`text-[10px] font-black uppercase tracking-widest ${statusInfo.textColor}`}>
+                                                {statusInfo.label}
+                                              </span>
+                                              <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">
+                                                {statusInfo.dateLabel}
+                                              </span>
+                                            </div>
+                                          </div>
+                                        </td>
+                                        <td className="py-6 px-10 text-right flex items-center justify-end gap-2">
+                                          <button
+                                            onClick={() => {
+                                              // Tenta encontrar um ciclo ativo vinculado a esta matriz
+                                              const activeCycle = state.cycles.find(c =>
+                                                c.status === 'active' &&
+                                                c.sows.some(s => s.id === sow.id)
+                                              );
+
+                                              if (activeCycle) {
+                                                // Se já tem ciclo ativo, abre para editar
+                                                setEditingCycle(activeCycle);
+                                              } else {
+                                                // Senão, inicia um novo ciclo
+                                                setPreSelectedSows([sowFull]);
+                                                setIsAddingCycle(true);
+                                              }
+                                            }}
+                                            className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-300 hover:bg-blue-50 hover:text-blue-600 transition-all"
+                                            title={statusInfo.label.includes('Inicie') ? 'Iniciar Ciclo' : 'Ver/Editar Ciclo Ativo'}
+                                          >
+                                            <RefreshCcw size={18} className={!statusInfo.label.includes('Inicie') ? 'text-indigo-500' : ''} />
+                                          </button>
+                                          <button
+                                            onClick={() => handleEditSow(sow)}
+                                            className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-300 hover:bg-blue-50 hover:text-blue-600 transition-all"
+                                            title="Editar"
+                                          >
+                                            <Edit3 size={18} />
+                                          </button>
+                                          <button
+                                            onClick={() => handleRemoveSowFromProducer(selectedProducer.id, sow.id)}
+                                            className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-300 hover:bg-rose-50 hover:text-rose-600 transition-all"
+                                            title="Remover"
+                                          >
+                                            <Trash2 size={18} />
+                                          </button>
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                          </div>
+                        </div>
+                      ) : producerTab === 'reprodutores' ? (
+                        <div className="space-y-8">
+                          {/* Boar Management */}
+                          <div className="bg-slate-50/50 rounded-[2rem] border border-slate-100 overflow-hidden" id="boar-form-anchor">
+                            <header className="p-8 border-b border-slate-100 flex items-center justify-between bg-white">
+                              <div className="flex items-center gap-4">
+                                <div className="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center text-blue-600">
+                                  <User size={20} />
+                                </div>
+                                <h3 className="text-lg font-black uppercase tracking-tight italic text-slate-800">Novo Reprodutor</h3>
+                              </div>
+                            </header>
+
+                            <div className="p-8 bg-white/50">
+                              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                                <div className="space-y-2">
+                                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">ID Reprodutor / Brinco</label>
+                                  <input
+                                    type="text"
+                                    className="w-full px-5 py-4 bg-white border border-slate-200 rounded-2xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600"
+                                    placeholder="Ex: B-01"
+                                    value={newBoar.id}
+                                    onChange={e => setNewBoar({ ...newBoar, id: e.target.value })}
+                                  />
+                                </div>
+                                <div className="space-y-2">
+                                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Raça do Reprodutor</label>
+                                  <select
+                                    className="w-full px-5 py-4 bg-white border border-slate-200 rounded-2xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600 appearance-none cursor-pointer"
+                                    value={newBoar.breed}
+                                    onChange={e => setNewBoar({ ...newBoar, breed: e.target.value })}
+                                  >
+                                    {state.settings.boarBreeds.map(b => <option key={b} value={b}>{b}</option>)}
+                                  </select>
+                                </div>
+                                <div className="space-y-2">
+                                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Empresa Fornecedora</label>
+                                  <input
+                                    type="text"
+                                    className="w-full px-5 py-4 bg-white border border-slate-200 rounded-2xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600"
+                                    placeholder="Ex: Topigs Norsvin"
+                                    value={newBoar.companyName}
+                                    onChange={e => setNewBoar({ ...newBoar, companyName: e.target.value })}
+                                  />
+                                </div>
+                                <div className="space-y-2">
+                                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Lote de Sémen</label>
+                                  <input
+                                    type="text"
+                                    className="w-full px-5 py-4 bg-white border border-slate-200 rounded-2xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600"
+                                    placeholder="Ex: L-2024-X"
+                                    value={newBoar.batch}
+                                    onChange={e => setNewBoar({ ...newBoar, batch: e.target.value })}
+                                  />
+                                </div>
+                                <div className="space-y-2">
+                                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Data de Recolha</label>
+                                  <input
+                                    type="date"
+                                    className="w-full px-5 py-4 bg-white border border-slate-200 rounded-2xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600"
+                                    value={newBoar.collectionDate}
+                                    onChange={e => setNewBoar({ ...newBoar, collectionDate: e.target.value })}
+                                  />
+                                </div>
+                                <div className="space-y-2">
+                                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Data de Utilidade</label>
+                                  <input
+                                    type="date"
+                                    className="w-full px-5 py-4 bg-white border border-slate-200 rounded-2xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600"
+                                    value={newBoar.utilityDate}
+                                    onChange={e => setNewBoar({ ...newBoar, utilityDate: e.target.value })}
+                                  />
+                                </div>
+                              </div>
+                              <div className="mt-8 flex justify-end">
                                 <button
-                                  onClick={() => handleAddSowToProducer(selectedProducer.id)}
-                                  className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-black py-3.5 rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20"
+                                  onClick={() => handleAddBoarToProducer(selectedProducer.id)}
+                                  className="w-full md:w-auto px-12 py-5 bg-blue-600 hover:bg-blue-700 text-white font-black rounded-2xl transition-all flex items-center justify-center gap-3 shadow-xl shadow-blue-500/20 uppercase tracking-widest text-xs"
                                 >
-                                  <Plus size={20} /> {editingSow ? 'Salvar Alterações' : 'Cadastrar'}
-                                </button>
-                                <button
-                                  onClick={() => handleAddSowToProducer(selectedProducer.id, true)}
-                                  className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-black py-3.5 rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-blue-500/20"
-                                  title="Cadastrar e Iniciar Ciclo"
-                                >
-                                  <RefreshCcw size={20} />
+                                  <Plus size={20} /> {editingBoar ? 'Atualizar Reprodutor' : 'Salvar Reprodutor Oficial'}
                                 </button>
                               </div>
                             </div>
-                          </div>
 
-                          <div className="overflow-x-auto bg-white/30 backdrop-blur-md content-visibility-auto optimize-gpu">
-                            <table className="w-full text-left">
-                              <thead>
-                                <tr className="bg-slate-100/50 backdrop-blur-md text-[11px] font-black text-slate-500 uppercase tracking-[0.2em] border-y border-slate-200/50">
-                                  <th className="py-6 px-10 w-10">
-                                    <input
-                                      type="checkbox"
-                                      className="w-5 h-5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 transition-all cursor-pointer"
-                                      checked={selectedSowIds.length === (selectedProducer?.sows?.length || 0) && (selectedProducer?.sows?.length || 0) > 0}
-                                      onChange={(e) => {
-                                        if (e.target.checked) {
-                                          setSelectedSowIds(selectedProducer?.sows.map(s => s.id) || []);
-                                        } else {
-                                          setSelectedSowIds([]);
-                                        }
-                                      }}
-                                    />
-                                  </th>
-                                  <th className="py-6 px-10">BRINCO</th>
-                                  <th className="py-6 px-10">Raça & Categoria</th>
-                                  <th className="py-6 px-10">Status Biológico</th>
-                                  <th className="py-6 px-10 text-right">Ações</th>
-                                </tr>
-                              </thead>
-                              <tbody className="divide-y divide-slate-200/50">
-                                {selectedProducer.sows.map(sow => {
-                                  const sowFull = getSowSummary(sow);
-                                  const statusInfo = getSowStatusInfo(sowFull, state.cycles, state.settings);
-                                  const isSelected = (selectedSowIds || []).includes(sow.id);
-                                  return (
-                                    <tr key={sow.id} className={`hover:bg-white/60 transition-colors group ${isSelected ? 'bg-blue-50/50' : ''}`}>
+                            <div className="overflow-x-auto">
+                              <table className="w-full text-left">
+                                <thead>
+                                  <tr className="bg-slate-50 text-[11px] font-black text-slate-400 uppercase tracking-[0.2em] border-b border-slate-100">
+                                    <th className="py-6 px-10">Reprodutor</th>
+                                    <th className="py-6 px-10">Raça</th>
+                                    <th className="py-6 px-10 text-right">Ação</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-50 bg-white">
+                                  {(selectedProducer.boars || []).map(boar => (
+                                    <tr key={boar.id} className="hover:bg-slate-50/50 transition-colors">
                                       <td className="py-6 px-10">
-                                        <input
-                                          type="checkbox"
-                                          className="w-5 h-5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 transition-all cursor-pointer"
-                                          checked={isSelected}
-                                          onChange={() => {
-                                            if (isSelected) {
-                                              setSelectedSowIds(selectedSowIds.filter(id => id !== sow.id));
-                                            } else {
-                                              setSelectedSowIds([...selectedSowIds, sow.id]);
-                                            }
-                                          }}
-                                        />
+                                        <span className="font-black text-slate-800">#{boar.id}</span>
                                       </td>
                                       <td className="py-6 px-10">
+                                        <span className="font-bold text-slate-600">{boar.breed}</span>
+                                      </td>
+                                      <td className="py-6 px-10 text-right">
                                         <button
-                                          onClick={() => setSelectedSowForDetails(getSowSummary(sowFull))}
-                                          className="font-black text-blue-600 hover:text-blue-800 transition-all flex items-center gap-4 group/btn p-2 -ml-2 rounded-2xl hover:bg-white shadow-sm hover:shadow-md border border-transparent hover:border-blue-100"
-                                        >
-                                          <div className="w-12 h-12 bg-gradient-to-br from-blue-50 to-blue-100 border border-blue-200/50 rounded-2xl flex items-center justify-center group-hover/btn:from-blue-600 group-hover/btn:to-cyan-500 group-hover/btn:text-white group-hover/btn:border-transparent transition-all shadow-sm group-hover/btn:shadow-lg group-hover/btn:shadow-blue-500/30">
-                                            <PiggyBank size={24} />
-                                          </div>
-                                          <div className="flex flex-col items-start translate-y-[-1px]">
-                                            <span className="text-xl tracking-tighter leading-none mb-1 text-slate-800 group-hover/btn:text-blue-700">{sow.id}</span>
-                                            <span className="text-[10px] uppercase font-bold text-slate-400 tracking-widest whitespace-nowrap group-hover/btn:text-blue-500">Dossiê Técnico <ArrowRight size={10} className="inline ml-1 opacity-0 group-hover/btn:opacity-100 group-hover/btn:translate-x-1 transition-all" /></span>
-                                          </div>
-                                        </button>
-                                      </td>
-                                      <td className="py-6 px-10">
-                                        <div className="flex flex-col">
-                                          <span className="font-bold text-slate-600">{sow.breed}</span>
-                                          <span className="text-[10px] font-black text-blue-400 uppercase tracking-widest">{sow.category}</span>
-                                        </div>
-                                      </td>
-                                      <td className="py-6 px-10">
-                                        <div className="flex items-center gap-3">
-                                          <div className={`w-2 h-2 rounded-full animate-pulse ${statusInfo.dotColor}`} />
-                                          <div className="flex flex-col">
-                                            <span className={`text-[10px] font-black uppercase tracking-widest ${statusInfo.textColor}`}>
-                                              {statusInfo.label}
-                                            </span>
-                                            <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">
-                                              {statusInfo.dateLabel}
-                                            </span>
-                                          </div>
-                                        </div>
-                                      </td>
-                                      <td className="py-6 px-10 text-right flex items-center justify-end gap-2">
-                                        <button
-                                          onClick={() => {
-                                            // Tenta encontrar um ciclo ativo vinculado a esta matriz
-                                            const activeCycle = state.cycles.find(c =>
-                                              c.status === 'active' &&
-                                              c.sows.some(s => s.id === sow.id)
-                                            );
-
-                                            if (activeCycle) {
-                                              // Se já tem ciclo ativo, abre para editar
-                                              setEditingCycle(activeCycle);
-                                            } else {
-                                              // Senão, inicia um novo ciclo
-                                              setPreSelectedSows([sowFull]);
-                                              setIsAddingCycle(true);
-                                            }
-                                          }}
-                                          className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-300 hover:bg-blue-50 hover:text-blue-600 transition-all"
-                                          title={statusInfo.label.includes('Inicie') ? 'Iniciar Ciclo' : 'Ver/Editar Ciclo Ativo'}
-                                        >
-                                          <RefreshCcw size={18} className={!statusInfo.label.includes('Inicie') ? 'text-indigo-500' : ''} />
-                                        </button>
-                                        <button
-                                          onClick={() => handleEditSow(sow)}
-                                          className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-300 hover:bg-blue-50 hover:text-blue-600 transition-all"
+                                          onClick={() => handleEditBoar(boar)}
+                                          className="p-2 text-slate-300 hover:text-blue-600 transition-colors"
                                           title="Editar"
                                         >
                                           <Edit3 size={18} />
                                         </button>
                                         <button
-                                          onClick={() => handleRemoveSowFromProducer(selectedProducer.id, sow.id)}
-                                          className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-300 hover:bg-rose-50 hover:text-rose-600 transition-all"
+                                          onClick={() => handleRemoveBoarFromProducer(selectedProducer.id, boar.id)}
+                                          className="p-2 text-slate-300 hover:text-rose-600 transition-colors"
                                           title="Remover"
                                         >
                                           <Trash2 size={18} />
                                         </button>
                                       </td>
                                     </tr>
-                                  );
-                                })}
-                              </tbody>
-                            </table>
+                                  ))}
+                                  {(selectedProducer.boars || []).length === 0 && (
+                                    <tr>
+                                      <td colSpan={3} className="py-20 text-center">
+                                        <div className="flex flex-col items-center gap-4 opacity-20">
+                                          <User size={64} />
+                                          <p className="text-lg font-black uppercase tracking-widest">Nenhum reprodutor cadastrado</p>
+                                        </div>
+                                      </td>
+                                    </tr>
+                                  )}
+                                </tbody>
+                              </table>
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    ) : producerTab === 'reprodutores' ? (
-                      <div className="space-y-8">
-                        {/* Boar Management */}
-                        <div className="bg-slate-50/50 rounded-[2rem] border border-slate-100 overflow-hidden" id="boar-form-anchor">
-                          <header className="p-8 border-b border-slate-100 flex items-center justify-between bg-white">
-                            <div className="flex items-center gap-4">
-                              <div className="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center text-blue-600">
-                                <User size={20} />
-                              </div>
-                              <h3 className="text-lg font-black uppercase tracking-tight italic text-slate-800">Novo Reprodutor</h3>
-                            </div>
-                          </header>
-
-                          <div className="p-8 bg-white/50">
-                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                              <div className="space-y-2">
-                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">ID Reprodutor / Brinco</label>
-                                <input
-                                  type="text"
-                                  className="w-full px-5 py-4 bg-white border border-slate-200 rounded-2xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600"
-                                  placeholder="Ex: B-01"
-                                  value={newBoar.id}
-                                  onChange={e => setNewBoar({ ...newBoar, id: e.target.value })}
-                                />
-                              </div>
-                              <div className="space-y-2">
-                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Raça do Reprodutor</label>
-                                <select
-                                  className="w-full px-5 py-4 bg-white border border-slate-200 rounded-2xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600 appearance-none cursor-pointer"
-                                  value={newBoar.breed}
-                                  onChange={e => setNewBoar({ ...newBoar, breed: e.target.value })}
-                                >
-                                  {state.settings.boarBreeds.map(b => <option key={b} value={b}>{b}</option>)}
-                                </select>
-                              </div>
-                              <div className="space-y-2">
-                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Empresa Fornecedora</label>
-                                <input
-                                  type="text"
-                                  className="w-full px-5 py-4 bg-white border border-slate-200 rounded-2xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600"
-                                  placeholder="Ex: Topigs Norsvin"
-                                  value={newBoar.companyName}
-                                  onChange={e => setNewBoar({ ...newBoar, companyName: e.target.value })}
-                                />
-                              </div>
-                              <div className="space-y-2">
-                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Lote de Sémen</label>
-                                <input
-                                  type="text"
-                                  className="w-full px-5 py-4 bg-white border border-slate-200 rounded-2xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600"
-                                  placeholder="Ex: L-2024-X"
-                                  value={newBoar.batch}
-                                  onChange={e => setNewBoar({ ...newBoar, batch: e.target.value })}
-                                />
-                              </div>
-                              <div className="space-y-2">
-                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Data de Recolha</label>
-                                <input
-                                  type="date"
-                                  className="w-full px-5 py-4 bg-white border border-slate-200 rounded-2xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600"
-                                  value={newBoar.collectionDate}
-                                  onChange={e => setNewBoar({ ...newBoar, collectionDate: e.target.value })}
-                                />
-                              </div>
-                              <div className="space-y-2">
-                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Data de Utilidade</label>
-                                <input
-                                  type="date"
-                                  className="w-full px-5 py-4 bg-white border border-slate-200 rounded-2xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600"
-                                  value={newBoar.utilityDate}
-                                  onChange={e => setNewBoar({ ...newBoar, utilityDate: e.target.value })}
-                                />
-                              </div>
-                            </div>
-                            <div className="mt-8 flex justify-end">
-                              <button
-                                onClick={() => handleAddBoarToProducer(selectedProducer.id)}
-                                className="w-full md:w-auto px-12 py-5 bg-blue-600 hover:bg-blue-700 text-white font-black rounded-2xl transition-all flex items-center justify-center gap-3 shadow-xl shadow-blue-500/20 uppercase tracking-widest text-xs"
-                              >
-                                <Plus size={20} /> {editingBoar ? 'Atualizar Reprodutor' : 'Salvar Reprodutor Oficial'}
-                              </button>
-                            </div>
-                          </div>
-
-                          <div className="overflow-x-auto">
-                            <table className="w-full text-left">
-                              <thead>
-                                <tr className="bg-slate-50 text-[11px] font-black text-slate-400 uppercase tracking-[0.2em] border-b border-slate-100">
-                                  <th className="py-6 px-10">Reprodutor</th>
-                                  <th className="py-6 px-10">Raça</th>
-                                  <th className="py-6 px-10 text-right">Ação</th>
-                                </tr>
-                              </thead>
-                              <tbody className="divide-y divide-slate-50 bg-white">
-                                {(selectedProducer.boars || []).map(boar => (
-                                  <tr key={boar.id} className="hover:bg-slate-50/50 transition-colors">
-                                    <td className="py-6 px-10">
-                                      <span className="font-black text-slate-800">#{boar.id}</span>
-                                    </td>
-                                    <td className="py-6 px-10">
-                                      <span className="font-bold text-slate-600">{boar.breed}</span>
-                                    </td>
-                                    <td className="py-6 px-10 text-right">
-                                      <button
-                                        onClick={() => handleEditBoar(boar)}
-                                        className="p-2 text-slate-300 hover:text-blue-600 transition-colors"
-                                        title="Editar"
-                                      >
-                                        <Edit3 size={18} />
-                                      </button>
-                                      <button
-                                        onClick={() => handleRemoveBoarFromProducer(selectedProducer.id, boar.id)}
-                                        className="p-2 text-slate-300 hover:text-rose-600 transition-colors"
-                                        title="Remover"
-                                      >
-                                        <Trash2 size={18} />
-                                      </button>
-                                    </td>
-                                  </tr>
-                                ))}
-                                {(selectedProducer.boars || []).length === 0 && (
-                                  <tr>
-                                    <td colSpan={3} className="py-20 text-center">
-                                      <div className="flex flex-col items-center gap-4 opacity-20">
-                                        <User size={64} />
-                                        <p className="text-lg font-black uppercase tracking-widest">Nenhum reprodutor cadastrado</p>
-                                      </div>
-                                    </td>
-                                  </tr>
-                                )}
-                              </tbody>
-                            </table>
-                          </div>
+                      ) : (
+                        <div className="space-y-8">
+                          {/* Placeholder for other tabs */}
                         </div>
-                      </div>
-                    ) : (
-                      <div className="space-y-8">
-                        {/* Placeholder for other tabs */}
-                      </div>
-                    )}
+                      )}
 
                     <div className="flex items-center justify-center mt-10 pt-10 border-t border-slate-50">
                       <button
