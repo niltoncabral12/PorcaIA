@@ -36,18 +36,18 @@ interface Props {
 
 type TabType = 'detalhes' | 'recibo' | 'acoes';
 
-const CycleList: React.FC<Props> = ({ cycles: propsCycles, onDelete, onEdit, title }) => {
+const CycleList: React.FC<Props> = ({ cycles: propsCycles, onDelete, onEdit, title, showAll }) => {
   const { state, updateCycleInState } = useApp();
   const { settings, activeProducerId } = state;
   const onUpdate = updateCycleInState;
 
   const cycles = React.useMemo(() => {
     if (propsCycles) return propsCycles;
-    if (activeProducerId) {
+    if (activeProducerId && !showAll) {
       return state.cycles.filter(c => c.producerId === activeProducerId);
     }
     return state.cycles;
-  }, [propsCycles, state.cycles, activeProducerId]);
+  }, [propsCycles, state.cycles, activeProducerId, showAll]);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCycle, setSelectedCycle] = useState<ReproductiveCycle | null>(null);
   const [activeTab, setActiveTab] = useState<TabType>('detalhes');
@@ -81,18 +81,35 @@ const CycleList: React.FC<Props> = ({ cycles: propsCycles, onDelete, onEdit, tit
   const handleOpenDetail = (cycle: ReproductiveCycle) => {
     setActiveTab('detalhes');
 
+    const breedsUsage = (cycle.sows || []).reduce((acc, sow) => {
+      const breed = sow.boarBreed || settings.boarBreeds[0];
+      acc[breed] = (acc[breed] || 0) + 1;
+      return acc;
+    }, {} as Record<string, number>);
+
+    const semenItems = Object.entries(breedsUsage).map(([breed, count]) => ({
+      breed,
+      quantity: count,
+      unitPrice: getSemenPriceByBreed(breed)
+    }));
+
     const defaultBoarBreed = cycle.sows[0]?.boarBreed || settings.boarBreeds[0];
-    const initialSemenPrice = getSemenPriceByBreed(defaultBoarBreed);
 
     const currentReceipt = cycle.receipt || {
       hormone: { quantity: cycle.sows.length, unitPrice: settings.pricing.hormonePerSow },
-      semen: { quantity: cycle.sows.length, unitPrice: initialSemenPrice },
+      semen: { quantity: cycle.sows.length, unitPrice: getSemenPriceByBreed(defaultBoarBreed) },
+      semenItems: semenItems,
       procedureIA: { quantity: 1, unitPrice: 0 },
       transport: { quantity: 1, unitPrice: 0 },
       labor: { quantity: 1, unitPrice: settings.pricing.laborPerService },
       boarBreedObs: defaultBoarBreed,
       locationAndDate: `${cycle.property.location}, ${formatDate(new Date())}`
     };
+
+    // Migração automática de recibos antigos para novo formato se necessário
+    if (!currentReceipt.semenItems || currentReceipt.semenItems.length === 0) {
+      currentReceipt.semenItems = semenItems;
+    }
 
     const cycleWithReceipt = { ...cycle, receipt: currentReceipt };
     setSelectedCycle(cycleWithReceipt);
@@ -141,7 +158,14 @@ const CycleList: React.FC<Props> = ({ cycles: propsCycles, onDelete, onEdit, tit
   const calculateTotal = () => {
     if (!receiptForm) return 0;
     const h = (receiptForm.hormone?.quantity || 0) * (receiptForm.hormone?.unitPrice || 0);
-    const s = (receiptForm.semen?.quantity || 0) * (receiptForm.semen?.unitPrice || 0);
+
+    let s = 0;
+    if (receiptForm.semenItems && receiptForm.semenItems.length > 0) {
+      s = receiptForm.semenItems.reduce((acc, item) => acc + (item.quantity * item.unitPrice), 0);
+    } else {
+      s = (receiptForm.semen?.quantity || 0) * (receiptForm.semen?.unitPrice || 0);
+    }
+
     const p = (receiptForm.procedureIA?.quantity || 0) * (receiptForm.procedureIA?.unitPrice || 0);
     const t = receiptForm.transport?.unitPrice || 0;
     const l = receiptForm.labor?.unitPrice || 0;
@@ -369,13 +393,30 @@ const CycleList: React.FC<Props> = ({ cycles: propsCycles, onDelete, onEdit, tit
                                 unitPrice={receiptForm.hormone.unitPrice}
                                 onUpdate={(q: number, p: number) => updateReceipt({ hormone: { quantity: q, unitPrice: p } })}
                               />
-                              <ReceiptRow
-                                label="Sémen (2 doses/animal)"
-                                sublabel="Genética selecionada"
-                                quantity={receiptForm.semen.quantity}
-                                unitPrice={receiptForm.semen.unitPrice}
-                                onUpdate={(q: number, p: number) => updateReceipt({ semen: { quantity: q, unitPrice: p } })}
-                              />
+                              {receiptForm.semenItems && receiptForm.semenItems.length > 0 ? (
+                                receiptForm.semenItems.map((item, idx) => (
+                                  <ReceiptRow
+                                    key={`semen-${idx}`}
+                                    label={`Sémen: ${item.breed}`}
+                                    sublabel="Genética selecionada (2 doses/animal)"
+                                    quantity={item.quantity}
+                                    unitPrice={item.unitPrice}
+                                    onUpdate={(q: number, p: number) => {
+                                      const newItems = [...(receiptForm.semenItems || [])];
+                                      newItems[idx] = { ...item, quantity: q, unitPrice: p };
+                                      updateReceipt({ semenItems: newItems });
+                                    }}
+                                  />
+                                ))
+                              ) : (
+                                <ReceiptRow
+                                  label="Sémen (2 doses/animal)"
+                                  sublabel="Genética selecionada"
+                                  quantity={receiptForm.semen.quantity}
+                                  unitPrice={receiptForm.semen.unitPrice}
+                                  onUpdate={(q: number, p: number) => updateReceipt({ semen: { quantity: q, unitPrice: p } })}
+                                />
+                              )}
                               <ReceiptRow
                                 label="Mão de obra"
                                 sublabel="Taxa de serviço Progene"
@@ -402,22 +443,20 @@ const CycleList: React.FC<Props> = ({ cycles: propsCycles, onDelete, onEdit, tit
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                           <div className="space-y-4">
-                            <label className="text-xs font-black text-slate-400 uppercase tracking-widest ml-2">Genética do Macho</label>
-                            <select
-                              className="w-full px-8 py-5 bg-slate-50 border border-slate-200 rounded-3xl font-black text-slate-700 outline-none focus:ring-2 focus:ring-blue-600 appearance-none cursor-pointer"
-                              value={receiptForm.boarBreedObs}
-                              onChange={e => updateReceipt({ boarBreedObs: e.target.value })}
-                            >
-                              {settings.boarBreeds.map(breed => (
-                                <option key={breed} value={breed}>{breed}</option>
-                              ))}
-                            </select>
+                            <label className="text-xs font-black text-slate-400 uppercase tracking-widest ml-2">Genética Utilizada</label>
+                            <div className="w-full px-8 py-5 bg-slate-100 border border-slate-200 rounded-3xl font-black text-slate-500">
+                              {receiptForm.semenItems && receiptForm.semenItems.length > 0 
+                                ? receiptForm.semenItems.map(i => i.breed).join(', ')
+                                : receiptForm.boarBreedObs || 'N/A'}
+                            </div>
                           </div>
                           <div className="space-y-4">
                             <label className="text-xs font-black text-slate-400 uppercase tracking-widest ml-2">Local e Data</label>
                             <input
                               type="text"
                               className="w-full px-8 py-5 bg-slate-50 border border-slate-200 rounded-3xl font-black text-slate-700 outline-none focus:ring-2 focus:ring-blue-600"
+                              value={receiptForm.locationAndDate || ''}
+                              onChange={e => updateReceipt({ locationAndDate: e.target.value })}
                             />
                           </div>
                           <div className="space-y-4 md:col-span-2">

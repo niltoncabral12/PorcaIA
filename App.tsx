@@ -198,7 +198,7 @@ const App: React.FC = () => {
           <SidebarItem icon={<BarChart3 size={20} />} label="Indicadores" active={activeTab === 'indicators'} onClick={() => setActiveTab('indicators')} disabled={isNoProducers} />
           <SidebarItem icon={<CalendarDays size={20} />} label="Agenda" active={activeTab === 'schedule'} onClick={() => setActiveTab('schedule')} disabled={isNoProducers} />
           <SidebarItem icon={<Baby size={20} />} label="Leitões" active={activeTab === 'piglets'} onClick={() => setActiveTab('piglets')} disabled={isNoProducers} />
-          <SidebarItem icon={<HistoryIcon size={20} />} label="Histórico" active={activeTab === 'history'} onClick={() => setActiveTab('history')} disabled={isNoProducers} />
+          <SidebarItem icon={<HistoryIcon size={20} />} label="Gestão" active={activeTab === 'history'} onClick={() => setActiveTab('history')} disabled={isNoProducers} />
           <SidebarItem icon={<SettingsIcon size={20} />} label="Definições" active={activeTab === 'settings'} onClick={() => setActiveTab('settings')} />
         </nav>
 
@@ -399,13 +399,13 @@ const App: React.FC = () => {
               {activeTab === 'history' && (
                 <div className="space-y-6">
                   <h2 className="text-3xl font-black text-slate-800 tracking-tight">
-                    {isNoProducerActive ? 'Histórico Geral de Ciclos' : `Histórico: ${activeProducer?.name}`}
+                    Gestão Geral de Ciclos
                   </h2>
                   <CycleList
                     onDelete={handleDeleteCycle}
                     onEdit={handleEditCycle}
                     showAll
-                    title={isNoProducerActive ? "Todos os Ciclos Registrados" : `Ciclos de ${activeProducer?.name}`}
+                    title="Todos os Ciclos Registrados"
                   />
                 </div>
               )}
@@ -441,7 +441,7 @@ const App: React.FC = () => {
             <Plus size={28} />
           </button>
         </div>
-        <MobileNavItem icon={<HistoryIcon />} label="Histórico" active={activeTab === 'history'} onClick={() => setActiveTab('history')} disabled={isNoProducers} />
+        <MobileNavItem icon={<HistoryIcon />} label="Gestão" active={activeTab === 'history'} onClick={() => setActiveTab('history')} disabled={isNoProducers} />
         <MobileNavItem icon={<SettingsIcon />} label="Ajustes" active={activeTab === 'settings'} onClick={() => setActiveTab('settings')} />
       </nav>
     </div>

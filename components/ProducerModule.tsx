@@ -96,6 +96,7 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
   const [selectedProducerId, setSelectedProducerId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterPhase, setFilterPhase] = useState<'Todos' | 'Inscrição' | 'Ativo'>('Todos');
+  const [filterIsland, setFilterIsland] = useState<string>('Todas');
 
   const [isAddingCycle, setIsAddingCycle] = useState(false);
   const [preSelectedSows, setPreSelectedSows] = useState<SowData[]>([]);
@@ -125,9 +126,10 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
         p.farmName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
         p.location.toLowerCase().includes(searchTerm.toLowerCase());
       const matchesPhase = filterPhase === 'Todos' || p.registrationPhase === filterPhase;
-      return matchesSearch && matchesPhase;
+      const matchesIsland = filterIsland === 'Todas' || p.island === filterIsland;
+      return matchesSearch && matchesPhase && matchesIsland;
     }),
-    [state.producers, searchTerm, filterPhase]
+    [state.producers, searchTerm, filterPhase, filterIsland]
   );
 
   const selectedProducer = useMemo(() =>
@@ -506,19 +508,46 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
             />
           </div>
 
-          <div className="flex gap-3 overflow-x-auto pb-2 custom-scrollbar">
-            {(['Todos', 'Inscrição', 'Ativo'] as const).map(phase => (
+          <div className="flex flex-col gap-4">
+            <div className="flex gap-3 overflow-x-auto pb-2 custom-scrollbar">
+              {(['Todos', 'Inscrição', 'Ativo'] as const).map(phase => (
+                <button
+                  key={phase}
+                  onClick={() => setFilterPhase(phase)}
+                  className={`px-6 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all whitespace-nowrap ${filterPhase === phase
+                    ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/20'
+                    : 'bg-white text-slate-400 border border-slate-100 hover:bg-slate-50'
+                    }`}
+                >
+                  {phase}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex gap-2 overflow-x-auto pb-2 custom-scrollbar items-center">
+              <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest mr-2 flex-shrink-0">Ilha:</span>
               <button
-                key={phase}
-                onClick={() => setFilterPhase(phase)}
-                className={`px-6 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all whitespace-nowrap ${filterPhase === phase
-                  ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/20'
+                onClick={() => setFilterIsland('Todas')}
+                className={`px-4 py-2 rounded-xl text-[9px] font-bold uppercase transition-all whitespace-nowrap ${filterIsland === 'Todas'
+                  ? 'bg-slate-800 text-white shadow-md'
                   : 'bg-white text-slate-400 border border-slate-100 hover:bg-slate-50'
                   }`}
               >
-                {phase}
+                Todas
               </button>
-            ))}
+              {ILHAS_CABO_VERDE.map(island => (
+                <button
+                  key={island}
+                  onClick={() => setFilterIsland(island)}
+                  className={`px-4 py-2 rounded-xl text-[9px] font-bold uppercase transition-all whitespace-nowrap ${filterIsland === island
+                    ? 'bg-blue-500 text-white shadow-md'
+                    : 'bg-white text-slate-400 border border-slate-100 hover:bg-slate-50'
+                    }`}
+                >
+                  {island}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 content-visibility-auto optimize-gpu">

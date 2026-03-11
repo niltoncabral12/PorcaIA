@@ -112,9 +112,14 @@ export interface ReceiptItem {
   unitPrice: number;
 }
 
+export interface SemenReceiptItem extends ReceiptItem {
+  breed: string;
+}
+
 export interface ReceiptData {
   hormone: ReceiptItem;
   semen: ReceiptItem;
+  semenItems?: SemenReceiptItem[];
   procedureIA: ReceiptItem;
   transport: ReceiptItem;
   labor: ReceiptItem;

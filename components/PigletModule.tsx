@@ -23,7 +23,8 @@ import {
   UserPlus,
   FileText,
   TrendingUp,
-  MapPin
+  MapPin,
+  Edit3
 } from 'lucide-react';
 import { PigletRecord } from '../types';
 
@@ -154,9 +155,13 @@ const PigletModule: React.FC<PigletModuleProps> = React.memo(() => {
   };
 
 
-  // Get all sows across all cycles that are ready for farrowing or have farrowed
-  const allSowsWithContext = useMemo(() =>
-    state.cycles
+  // Get sows near farrowing or farrowed without data
+  const allSowsWithContext = useMemo(() => {
+    const today = new Date();
+    const nearPartoThreshold = new Date();
+    nearPartoThreshold.setDate(today.getDate() + 15); // 15 dias de antecedência
+
+    return state.cycles
       .flatMap(cycle => {
         const producer = state.producers.find(p => p.id === cycle.producerId);
         return cycle.sows.map(sow => ({
@@ -164,8 +169,30 @@ const PigletModule: React.FC<PigletModuleProps> = React.memo(() => {
           sow,
           producerName: producer?.name || cycle.property.ownerName
         }));
-      }).sort((a, b) => new Date(b.cycle.dueDate).getTime() - new Date(a.cycle.dueDate).getTime()),
-    [state.cycles, state.producers]
+      })
+      .filter(item => {
+        const isFarrowed = !!item.sow.farrowing;
+        const dueDate = new Date(item.cycle.dueDate);
+        
+        // Regra: Sows perto do parto ou atrasadas
+        const isNearOrOverdue = !isFarrowed && dueDate <= nearPartoThreshold;
+        
+        // Regra: Já pariram mas não registraram leitões individuais ou bornAlive está zerado
+        const isFarrowedNoData = isFarrowed && 
+          item.sow.farrowing?.outcome === 'Nascimento' && 
+          (!item.sow.farrowing.piglets || item.sow.farrowing.piglets.length === 0);
+
+        return isNearOrOverdue || isFarrowedNoData;
+      })
+      .sort((a, b) => new Date(a.cycle.dueDate).getTime() - new Date(b.cycle.dueDate).getTime());
+  }, [state.cycles, state.producers]);
+
+  // All born piglets for the "Other place" global registry
+  const allRegisteredPiglets = useMemo(() => 
+    state.cycles.flatMap(c => 
+      c.sows.flatMap(s => s.farrowing?.piglets || [])
+    ).sort((a, b) => new Date(b.birthDate).getTime() - new Date(a.birthDate).getTime()),
+    [state.cycles]
   );
 
   const [bulkCount, setBulkCount] = useState(1);
@@ -907,8 +934,8 @@ const PigletModule: React.FC<PigletModuleProps> = React.memo(() => {
 
       <header className="flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div>
-          <h2 className="text-3xl font-black text-slate-800 tracking-tight">Módulo de Leitões</h2>
-          <p className="text-slate-500 font-medium">Gestão de partos e rastreabilidade genética.</p>
+          <h2 className="text-3xl font-black text-slate-800 tracking-tight italic uppercase">Módulo de Leitões</h2>
+          <p className="text-slate-500 font-medium">Gestão de partos, previsões e registro global.</p>
         </div>
 
         <div className="flex items-center gap-4">
@@ -919,14 +946,18 @@ const PigletModule: React.FC<PigletModuleProps> = React.memo(() => {
             <div>
               <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Total Nascidos</p>
               <p className="text-lg font-black text-slate-800">
-                {allSowsWithContext.reduce((acc, item) => acc + (item.sow.farrowing?.outcome === 'Nascimento' ? (item.sow.farrowing?.totalBorn || 0) : 0), 0)}
+                {state.cycles.reduce((acc, cycle) => acc + cycle.sows.reduce((sAcc, s) => sAcc + (s.farrowing?.outcome === 'Nascimento' ? (s.farrowing?.bornAlive || 0) : 0), 0), 0)}
               </p>
             </div>
           </div>
         </div>
       </header>
 
-      <div className="bg-white rounded-[2.5rem] shadow-sm border border-slate-100 overflow-hidden">
+      <div className="space-y-4">
+        <h3 className="text-lg font-black text-slate-800 uppercase tracking-tight italic flex items-center gap-2">
+          <Clock className="text-blue-600" size={20} /> Partos Pendentes / Próximos
+        </h3>
+        <div className="bg-white rounded-[2.5rem] shadow-sm border border-slate-100 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left">
             <thead>
@@ -1026,15 +1057,99 @@ const PigletModule: React.FC<PigletModuleProps> = React.memo(() => {
               {allSowsWithContext.length === 0 && (
                 <tr>
                   <td colSpan={5} className="py-20 text-center">
-                    <div className="flex flex-col items-center gap-4 opacity-20">
+                    <div className="flex flex-col items-center gap-4 opacity-20 text-slate-400">
                       <Baby size={64} />
-                      <p className="font-black uppercase tracking-[0.2em]">Nenhum registro encontrado</p>
+                      <p className="font-black uppercase tracking-[0.2em]">Nenhum parto pendente</p>
                     </div>
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
+        </div>
+      </div>
+    </div>
+
+      <div className="space-y-4">
+        <h3 className="text-lg font-black text-slate-800 uppercase tracking-tight italic flex items-center gap-2">
+          <History className="text-blue-600" size={20} /> Registro Global de Leitões (Nascidos)
+        </h3>
+        <div className="bg-white rounded-[2.5rem] shadow-sm border border-slate-100 overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left">
+              <thead>
+                <tr className="bg-slate-50/50 text-[11px] font-black text-slate-400 uppercase tracking-[0.2em] border-b border-slate-100">
+                  <th className="py-6 px-8">ID Leitão</th>
+                  <th className="py-6 px-8">Origem (Matriz)</th>
+                  <th className="py-6 px-8">Data Nasc.</th>
+                  <th className="py-6 px-8">Peso / Sexo</th>
+                  <th className="py-6 px-8">Status</th>
+                  <th className="py-6 px-8 text-right">Ação</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-50">
+                {allRegisteredPiglets.map((piglet) => (
+                  <tr key={piglet.id} className="hover:bg-slate-50/50 transition-colors">
+                    <td className="py-6 px-8">
+                      <p className="font-black text-slate-800 uppercase">{piglet.pigletId}</p>
+                      <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Brinco: {piglet.earTag || '---'}</p>
+                    </td>
+                    <td className="py-6 px-8">
+                      <p className="text-sm font-bold text-slate-600">Matriz: {piglet.sowId}</p>
+                      <p className="text-[10px] text-blue-500 font-black uppercase tracking-widest">Ciclo: {piglet.cycleId.slice(-6).toUpperCase()}</p>
+                    </td>
+                    <td className="py-6 px-8">
+                      <span className="text-sm font-bold text-slate-600">{formatDate(piglet.birthDate)}</span>
+                    </td>
+                    <td className="py-6 px-8">
+                      <div className="flex items-center gap-4">
+                        <span className="text-sm font-black text-blue-600">{piglet.birthWeight}kg</span>
+                        <span className={`px-2 py-0.5 rounded-lg text-[10px] font-black ${piglet.sex === 'F' ? 'bg-rose-50 text-rose-600' : 'bg-blue-50 text-blue-600'}`}>
+                          {piglet.sex}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="py-6 px-8">
+                      <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest ${
+                        piglet.condition === 'Vivo' ? 'bg-emerald-50 text-emerald-600' : 
+                        piglet.condition === 'Fraco' ? 'bg-amber-50 text-amber-600' : 'bg-rose-50 text-rose-600'
+                      }`}>
+                        {piglet.condition}
+                      </span>
+                    </td>
+                    <td className="py-6 px-8 text-right">
+                      <button 
+                        onClick={() => {
+                          const cycle = state.cycles.find(c => c.id === piglet.cycleId);
+                          const sow = cycle?.sows.find(s => s.id === piglet.sowId);
+                          if (cycle && sow) {
+                            setSelectedCycleId(piglet.cycleId);
+                            setSelectedSowId(piglet.sowId);
+                            setSelectedPigletId(piglet.id);
+                            if (sow.farrowing) {
+                              setFormData(sow.farrowing);
+                              setIsRecording(true);
+                              setRecordingStep('form');
+                            }
+                          }
+                        }}
+                        className="text-blue-500 hover:text-blue-700 p-2"
+                      >
+                        <Edit3 size={18} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {allRegisteredPiglets.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="py-20 text-center text-slate-400 font-medium italic">
+                      Nenhum leitão registrado individualmente até o momento.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </div>

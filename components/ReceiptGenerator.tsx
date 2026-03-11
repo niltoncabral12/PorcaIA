@@ -60,15 +60,26 @@ const ReceiptGenerator: React.FC<Props> = ({ cycle }) => {
       doc.setFont('helvetica', 'bold');
       doc.text('DETALHAMENTO DOS CUSTOS', margin, 68);
 
+      const semenRows = (r.semenItems && r.semenItems.length > 0)
+        ? r.semenItems.map(item => [`Sémen: ${item.breed}`, item.quantity, item.unitPrice.toLocaleString() + ' CVE', (item.quantity * item.unitPrice).toLocaleString() + ' CVE'])
+        : [[`Sémen (Utilização de 2 doses por fêmea)`, r.semen.quantity, r.semen.unitPrice.toLocaleString() + ' CVE', (r.semen.quantity * r.semen.unitPrice).toLocaleString() + ' CVE']];
+
       const items = [
         [`Hormônio (${cycle.hormoneType}) - Protocolo Sincro`, r.hormone.quantity, r.hormone.unitPrice.toLocaleString() + ' CVE', (r.hormone.quantity * r.hormone.unitPrice).toLocaleString() + ' CVE'],
-        [`Sémen (Utilização de 2 doses por fêmea)`, r.semen.quantity, r.semen.unitPrice.toLocaleString() + ' CVE', (r.semen.quantity * r.semen.unitPrice).toLocaleString() + ' CVE'],
+        ...semenRows,
         [`Mão de obra técnica especializada`, '-', '-', r.labor.unitPrice.toLocaleString() + ' CVE'],
         [`Taxas de Transporte / Deslocação`, '-', '-', r.transport.unitPrice.toLocaleString() + ' CVE'],
       ];
 
+      let totalSemen = 0;
+      if (r.semenItems && r.semenItems.length > 0) {
+        totalSemen = r.semenItems.reduce((acc, item) => acc + (item.quantity * item.unitPrice), 0);
+      } else {
+        totalSemen = r.semen.quantity * r.semen.unitPrice;
+      }
+
       const total = (r.hormone.quantity * r.hormone.unitPrice) +
-        (r.semen.quantity * r.semen.unitPrice) +
+        totalSemen +
         r.transport.unitPrice +
         r.labor.unitPrice;
 
@@ -87,9 +98,13 @@ const ReceiptGenerator: React.FC<Props> = ({ cycle }) => {
 
       const nextY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 12;
 
+      const boarBreedsLabel = (r.semenItems && r.semenItems.length > 0)
+        ? r.semenItems.map(i => i.breed).join(', ')
+        : (r.boarBreedObs || 'N/A');
+
       doc.setFontSize(10);
       doc.setFont('helvetica', 'bold');
-      doc.text(`Genética do Sêmen Utilizada: ${r.boarBreedObs || 'N/A'}`, margin, nextY);
+      doc.text(`Genética do Sêmen Utilizada: ${boarBreedsLabel}`, margin, nextY);
 
       // --- OBSERVAÇÕES DO RECIBO ---
       let obsY = nextY + 15;
