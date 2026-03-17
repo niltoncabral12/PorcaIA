@@ -11,12 +11,16 @@ export const calculateStats = (cycles: ReproductiveCycle[], producers: Producer[
   let weightCount = 0;
   let totalFarrowings = 0;
   let activeCyclesCount = 0;
+  let totalSowsInseminated = 0;
 
   const today = new Date().toISOString().split('T')[0];
   let predictedInseminations = 0;
 
-  // Processamento de Ciclos e Partos em menos iterações
+  // Processamento de Ciclos e Partos
   cycles.forEach(cycle => {
+    // Contamos porcas em ciclos que já deveriam ter parido ou que têm resultado
+    totalSowsInseminated += cycle.sows.length;
+
     if (cycle.status === 'active') {
       activeCyclesCount++;
       if (cycle.inseminationDate >= today) {
@@ -25,23 +29,30 @@ export const calculateStats = (cycles: ReproductiveCycle[], producers: Producer[
     }
 
     cycle.sows.forEach(sow => {
+      // Um parto é contabilizado se o resultado foi um nascimento (mesmo que natimorto total)
       if (sow.farrowing?.outcome === 'Nascimento') {
+        const f = sow.farrowing;
         totalFarrowings++;
-        totalBorn += (sow.farrowing.totalBorn || 0);
-        bornAlive += (sow.farrowing.bornAlive || 0);
-        stillborn += (sow.farrowing.stillborn || 0);
-        mummified += (sow.farrowing.mummified || 0);
+        
+        // Garantir que totalBorn seja consistente
+        const calcTotal = (f.bornAlive || 0) + (f.stillborn || 0) + (f.mummified || 0);
+        const actualTotal = Math.max(f.totalBorn || 0, calcTotal);
+        
+        totalBorn += actualTotal;
+        bornAlive += (f.bornAlive || 0);
+        stillborn += (f.stillborn || 0);
+        mummified += (f.mummified || 0);
 
-        if (sow.farrowing.piglets) {
-          sow.farrowing.piglets.forEach(p => {
+        if (f.piglets && f.piglets.length > 0) {
+          f.piglets.forEach(p => {
             if (p.birthWeight) {
               totalBirthWeight += p.birthWeight;
               weightCount++;
             }
           });
-        } else if (sow.farrowing.avgWeight) {
-          totalBirthWeight += sow.farrowing.avgWeight * (sow.farrowing.totalBorn || 0);
-          weightCount += (sow.farrowing.totalBorn || 0);
+        } else if (f.avgWeight) {
+          totalBirthWeight += f.avgWeight * (f.bornAlive || 0);
+          weightCount += (f.bornAlive || 0);
         }
       }
     });
@@ -50,6 +61,7 @@ export const calculateStats = (cycles: ReproductiveCycle[], producers: Producer[
   const avgPigletsPerFarrowing = totalFarrowings > 0 ? totalBorn / totalFarrowings : 0;
   const mortalityRate = totalBorn > 0 ? ((stillborn + mummified) / totalBorn) * 100 : 0;
   const avgBirthWeight = weightCount > 0 ? totalBirthWeight / weightCount : 0;
+  const birthRate = totalSowsInseminated > 0 ? (totalFarrowings / totalSowsInseminated) * 100 : 0;
 
   // Dados de Produtores
   let totalSowsCount = 0;
@@ -64,7 +76,7 @@ export const calculateStats = (cycles: ReproductiveCycle[], producers: Producer[
 
   const categoryData = Array.from(categoryMap.entries()).map(([name, value]) => ({ name, value }));
 
-  // Breakdown por produtor (um pouco mais pesado, mantemos se necessário)
+  // Breakdown por produtor
   const producerBreakdown = producers.map(producer => {
     const pCycles = cycles.filter(c => c.producerId === producer.id);
     let pTotalBorn = 0;
@@ -76,9 +88,11 @@ export const calculateStats = (cycles: ReproductiveCycle[], producers: Producer[
       c.sows.forEach(s => {
         if (s.farrowing?.outcome === 'Nascimento') {
           pFarrowCount++;
-          pTotalBorn += (s.farrowing.totalBorn || 0);
-          pStillborn += (s.farrowing.stillborn || 0);
-          pMummified += (s.farrowing.mummified || 0);
+          const f = s.farrowing;
+          const calcTotal = (f.bornAlive || 0) + (f.stillborn || 0) + (f.mummified || 0);
+          pTotalBorn += Math.max(f.totalBorn || 0, calcTotal);
+          pStillborn += (f.stillborn || 0);
+          pMummified += (f.mummified || 0);
         }
       });
     });
@@ -94,34 +108,91 @@ export const calculateStats = (cycles: ReproductiveCycle[], producers: Producer[
     };
   }).sort((a, b) => b.totalBorn - a.totalBorn);
 
-  // Chart data
-  const monthMap = new Map<string, number>();
-  cycles.slice(-50).forEach(cycle => { // Limitar scan para performance
-    const month = new Date(cycle.startDate).toLocaleString('pt-PT', { month: 'short' });
-    monthMap.set(month, (monthMap.get(month) || 0) + 1);
+  // Chart data: Agrupar por mês e ordenar cronologicamente
+  const monthStats = new Map<string, { count: number, timestamp: number }>();
+  cycles.forEach(cycle => {
+    const d = new Date(cycle.startDate);
+    const monthKey = d.toLocaleString('pt-PT', { month: 'short' });
+    const yearKey = d.getFullYear();
+    const key = `${monthKey}/${yearKey}`;
+    
+    if (!monthStats.has(key)) {
+      monthStats.set(key, { count: 0, timestamp: new Date(d.getFullYear(), d.getMonth(), 1).getTime() });
+    }
+    const stat = monthStats.get(key)!;
+    stat.count++;
   });
-  const cyclesByMonth = Array.from(monthMap.entries()).map(([name, value]) => ({ name, value })).slice(-6);
 
-  const breedMap = new Map<string, number>();
-  cycles.flatMap(c => c.sows).forEach(sow => {
-    const breed = sow.boarBreed || 'Não Definido';
-    breedMap.set(breed, (breedMap.get(breed) || 0) + 1);
+  const cyclesByMonth = Array.from(monthStats.entries())
+    .map(([name, stat]) => ({ name, value: stat.count, timestamp: stat.timestamp }))
+    .sort((a, b) => a.timestamp - b.timestamp)
+    .slice(-6)
+    .map(({ name, value }) => ({ name, value }));
+
+  const breedUsageMap = new Map<string, number>();
+
+  // Dicionário de normalização para raças comuns (evita duplicatas por erros de digitação)
+  const normalizeBreed = (name: string): string => {
+    const n = name.trim().toLowerCase();
+    if (n.startsWith('duroc') || n === 'durok' || n === 'durock') return 'Duroc';
+    if (n.startsWith('large white') || n === 'lw') return 'Large White';
+    if (n.startsWith('landrace') || n === 'ld') return 'Landrace';
+    if (n.startsWith('pietrain') || n === 'pietrai') return 'Pietrain';
+    
+    // Retorna com a primeira letra maiúscula se não for mapeada
+    return name.trim().split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()).join(' ');
+  };
+
+  // 1. Contabilizar Demanda/Uso nos Ciclos (Raça Macho selecionada nas Matrizes)
+  cycles.forEach(c => {
+    c.sows.forEach(sow => {
+      if (sow.boarBreed) {
+        const breed = normalizeBreed(sow.boarBreed);
+        breedUsageMap.set(breed, (breedUsageMap.get(breed) || 0) + 1);
+      }
+    });
+
+    // Fallback: Se por algum motivo as porcas não tiverem a raça, mas o ciclo tiver rastreabilidade definida
+    if (c.sows.length > 0 && (!c.sows[0].boarBreed || c.sows[0].boarBreed === 'Não Definido')) {
+       if (c.semenTraceabilityMap) {
+         Object.keys(c.semenTraceabilityMap).forEach(breedKey => {
+           const breed = normalizeBreed(breedKey);
+           // Adicionamos o proporcional de porcas se o dado estiver no nível do ciclo
+           // Mas para evitar duplicidade, só fazemos se a porca não tiver breed
+           const targetSowsCount = c.sows.filter(s => !s.boarBreed || s.boarBreed === 'Não Definido').length;
+           if (targetSowsCount > 0) {
+             breedUsageMap.set(breed, (breedUsageMap.get(breed) || 0) + targetSowsCount);
+           }
+         });
+       } else if (c.semenTraceability?.boarId) {
+          const breed = normalizeBreed(c.semenTraceability.boarId);
+          const targetSowsCount = c.sows.filter(s => !s.boarBreed || s.boarBreed === 'Não Definido').length;
+          breedUsageMap.set(breed, (breedUsageMap.get(breed) || 0) + targetSowsCount);
+       }
+    }
   });
-  const boarBreedData = Array.from(breedMap.entries())
-    .map(([name, value]) => ({ name, value }))
+
+  // 2. Formatar dados para o gráfico e tabela
+  const boarBreedData = Array.from(breedUsageMap.entries())
+    .map(([name, value]) => ({
+      name,
+      value,
+      usage: value
+    }))
     .sort((a, b) => b.value - a.value);
 
   return {
     avgPigletsPerFarrowing,
     mortalityRate,
     avgBirthWeight,
+    birthRate,
     activeCyclesCount,
     totalSowsCount,
     cyclesByMonth,
     categoryData,
     boarBreedData,
     totalBorn,
-    totalPigletsCount: totalBorn, // Alias para Dashboard Individual
+    totalPigletsCount: totalBorn,
     bornAlive,
     stillborn,
     mummified,
@@ -143,8 +214,8 @@ export const useProducerData = (state: AppState) => {
   );
 
   const stats = useMemo(() =>
-    calculateStats(filteredCycles, state.producers),
-    [filteredCycles, state.producers]
+    calculateStats(filteredCycles, activeProducer ? [activeProducer] : state.producers),
+    [filteredCycles, activeProducer, state.producers]
   );
 
   const globalStats = useMemo(() =>
@@ -159,6 +230,7 @@ export const useProducerData = (state: AppState) => {
     globalStats
   };
 };
+
 
 export const useIndividualStats = (state: AppState, producerId: string | null) => {
   return useMemo(() => {

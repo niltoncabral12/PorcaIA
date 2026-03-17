@@ -1,8 +1,9 @@
 
 import React, { useState } from 'react';
 import { ReproductiveCycle, ReceiptData, AppSettings } from '../types';
-import { formatDate } from '../utils/dateHelpers';
+import { formatDate, calculateEndHormoneDate } from '../utils/dateHelpers';
 import { motion, AnimatePresence } from 'framer-motion';
+import { parseISO } from 'date-fns';
 import {
   Trash2,
   Edit,
@@ -298,9 +299,14 @@ const CycleList: React.FC<Props> = ({ cycles: propsCycles, onDelete, onEdit, tit
                           <h3 className="text-2xl font-black text-slate-800 flex items-center gap-3 border-b border-slate-100 pb-4 tracking-tight italic uppercase">
                             <Calendar className="text-blue-600" size={24} /> 2. Manejo
                           </h3>
-                          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                          <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
                             <StatusCard label="Hormônio" value={selectedCycle.hormoneType} variant="blue" />
                             <StatusCard label="Início Sincro." value={formatDate(selectedCycle.startDate)} variant="slate" />
+                            <StatusCard 
+                              label="Fim Hormônio (D18)" 
+                              value={formatDate(calculateEndHormoneDate(typeof selectedCycle.startDate === 'string' ? parseISO(selectedCycle.startDate) : selectedCycle.startDate))} 
+                              variant="violet" 
+                            />
                             <StatusCard label="Inseminação" value={formatDate(selectedCycle.inseminationDate)} variant="emerald" />
                             <StatusCard label="Previsão Parto" value={formatDate(selectedCycle.dueDate)} variant="amber" />
                           </div>
@@ -521,12 +527,13 @@ const InfoCard = ({ label, value, icon }: { label: string, value: string, icon: 
   </div>
 );
 
-const StatusCard = ({ label, value, variant }: { label: string, value: string, variant: 'blue' | 'slate' | 'emerald' | 'amber' }) => {
+const StatusCard = ({ label, value, variant }: { label: string, value: string, variant: 'blue' | 'slate' | 'emerald' | 'amber' | 'violet' }) => {
   const colors = {
     blue: 'bg-blue-50 text-blue-700 border-blue-100',
     slate: 'bg-slate-50 text-slate-700 border-slate-100',
     emerald: 'bg-emerald-50 text-emerald-700 border-emerald-100',
-    amber: 'bg-amber-50 text-amber-700 border-amber-100'
+    amber: 'bg-amber-50 text-amber-700 border-amber-100',
+    violet: 'bg-violet-50 text-violet-700 border-violet-100'
   };
   return (
     <div className={`${colors[variant]} p-5 rounded-2xl border`}>

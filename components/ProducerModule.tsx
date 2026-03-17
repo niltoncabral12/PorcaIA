@@ -739,7 +739,7 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
                     {producerTab === 'dashboard' ? (
                       <div className="space-y-12">
                         {/* 📊 DASHBOARD INDIVIDUAL PREMIUM */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-6">
                           <PremiumStatCard
                             label="Matrizes"
                             value={individualStats.totalSowsCount}
@@ -752,6 +752,13 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
                             icon={<Baby />}
                             color="text-violet-600"
                             trend={individualStats.avgPigletsPerFarrowing >= 12 ? 'up' : 'down'}
+                          />
+                          <PremiumStatCard
+                            label="Taxa Natalidade"
+                            value={`${individualStats.birthRate.toFixed(1)}%`}
+                            icon={<Award />}
+                            color="text-emerald-500"
+                            trend={individualStats.birthRate >= 85 ? 'up' : 'down'}
                           />
                           <PremiumStatCard
                             label="Mortalidade"

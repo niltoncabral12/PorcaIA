@@ -23,6 +23,14 @@ export const calculateInseminationDate = (startDate: Date): Date => {
 };
 
 /**
+ * LÓGICA PROGENE: O protocolo hormonal dura exatamente 18 dias.
+ * Se inicia no Dia 1, termina no Dia 18.
+ */
+export const calculateEndHormoneDate = (startDate: Date): Date => {
+  return addDays(startDate, 17);
+};
+
+/**
  * Calcula a data de parto baseada nos dias de gestação configurados.
  */
 export const calculateDueDate = (inseminationDate: Date, gestationDays: number = 114): Date => {

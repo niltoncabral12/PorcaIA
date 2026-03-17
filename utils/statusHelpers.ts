@@ -139,28 +139,45 @@ export const getSowStatusInfo = (sow: SowData, cycles: ReproductiveCycle[], sett
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    const sowActiveCycles = cycles
+    // Encontrar o ciclo mais recente desta matriz
+    const sowCycles = cycles
         .filter(c => c.sows.some(s => s.id === sow.id))
         .sort((a, b) => new Date(b.startDate).getTime() - new Date(a.startDate).getTime());
 
-    const activeCycle = sowActiveCycles[0];
+    const latestCycle = sowCycles[0];
+    const latestSowData = latestCycle?.sows.find(s => s.id === sow.id);
+    
+    // Decidir se usamos o status do ciclo ou o status biológico
+    // Usamos o ciclo se ele ainda estiver "em andamento" para esta matriz
+    const isCycleConcludedForSow = latestCycle && (
+        latestCycle.status === 'completed' || 
+        latestSowData?.farrowing?.weaningDate || 
+        differenceInDays(today, new Date(latestCycle.dueDate)) > 30 // Parto há mais de 30 dias
+    );
 
-    if (activeCycle) {
+    if (latestCycle && !isCycleConcludedForSow) {
         // Reutiliza a lógica de ciclo para a matriz se ela estiver em um ciclo ativo
-        const cycleInfo = getCycleStatusInfo(activeCycle, settings);
+        const cycleInfo = getCycleStatusInfo(latestCycle, settings);
 
-        // Ajuste específico se a matriz já foi desmamada no ciclo (conclusão individual)
-        const latestSowData = activeCycle.sows.find(s => s.id === sow.id);
-        if (latestSowData?.farrowing?.weaningDate) {
-            return { ...cycleInfo, label: 'Desmamada', letter: 'D', dotColor: 'bg-amber-500', textColor: 'text-amber-600' };
+        // Ajuste específico se a matriz já pariu (lactante)
+        if (latestSowData?.farrowing?.outcome === 'Nascimento') {
+            return {
+                ...cycleInfo,
+                label: 'Lactante',
+                letter: 'L',
+                dotColor: 'bg-blue-400',
+                textColor: 'text-blue-600',
+                dateLabel: 'Amamentando'
+            };
         }
 
         return { ...cycleInfo, textColor: cycleInfo.color?.split(' ')[1] || '' };
     }
 
-    // Fallback para status biológico básico fora de ciclos organizados
-    if (sow.status === 'Lactante') {
-        return { label: 'Lactante', dotColor: 'bg-blue-500', textColor: 'text-blue-600', dateLabel: 'Amamentando', letter: 'P' };
+    // Fallback para status biológico básico (Previsão de Cio)
+    // Se ela pariu muito recentemente (num ciclo concluído), ela ainda pode ser lactante
+    if (latestSowData?.farrowing?.outcome === 'Nascimento' && !latestSowData.farrowing.weaningDate) {
+        return { label: 'Lactante', dotColor: 'bg-blue-500', textColor: 'text-blue-600', dateLabel: 'Amamentando', letter: 'L' };
     }
 
     let baseDate: Date | null = null;

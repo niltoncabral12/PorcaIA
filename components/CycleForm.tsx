@@ -11,12 +11,13 @@ import {
 } from '../types';
 import {
   calculateInseminationDate,
+  calculateEndHormoneDate,
   calculateDueDate,
   formatDate,
   formatDateForInput
 } from '../utils/dateHelpers';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Trash2, Calendar, PiggyBank, Save, X, Tag, Check, AlertCircle, FileText, Users, RefreshCcw, ShieldAlert } from 'lucide-react';
+import { Plus, Trash2, Calendar, PiggyBank, Save, X, Tag, Check, AlertCircle, FileText, Users, RefreshCcw, ShieldAlert, Activity } from 'lucide-react';
 import { parseISO, getDay } from 'date-fns';
 
 import { useApp } from '../context/AppContext';
@@ -437,7 +438,7 @@ const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, ini
           </div>
         </div>
 
-        <div className="mt-10 grid grid-cols-1 sm:grid-cols-2 gap-6">
+        <div className="mt-10 grid grid-cols-1 sm:grid-cols-3 gap-6">
           <div className="bg-blue-50 p-6 rounded-3xl border border-blue-100 relative overflow-hidden group">
             <div className="absolute -right-4 -top-4 p-4 opacity-[0.03] group-hover:scale-110 transition-transform">
               <Calendar size={120} className="text-blue-900" />
@@ -451,6 +452,18 @@ const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, ini
               <Check size={10} /> Protocolo 18+5 (23 dias) OK
             </div>
           </div>
+
+          <div className="bg-indigo-50 p-6 rounded-3xl border border-indigo-100 relative overflow-hidden group">
+            <div className="absolute -right-4 -top-4 p-4 opacity-[0.03] group-hover:scale-110 transition-transform">
+              <Activity size={100} className="text-indigo-900" />
+            </div>
+            <p className="text-[10px] font-black text-indigo-600 uppercase tracking-[0.2em] mb-2">Fim da Aplicação</p>
+            <p className="text-2xl font-black text-indigo-900 tracking-tight mb-1">
+              {startDate ? formatDate(calculateEndHormoneDate(parseISO(startDate))) : '---'}
+            </p>
+            <p className="text-[10px] font-bold text-indigo-900/60 uppercase tracking-widest">Protocolo D18 Completo</p>
+          </div>
+
           <div className="bg-slate-50 p-6 rounded-3xl border border-slate-200 relative overflow-hidden group">
             <div className="absolute top-0 right-0 p-4 opacity-5 group-hover:scale-110 transition-transform">
               <PiggyBank size={80} className="text-slate-900" />

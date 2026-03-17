@@ -14,7 +14,7 @@ import {
 } from 'recharts';
 import { AppState } from '../types';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Users, Calendar, Target, Activity, Baby, ArrowUpRight, ArrowRight, AlertTriangle, Clock, Zap, BarChart3, PieChart as PieChartIcon } from 'lucide-react';
+import { Users, Calendar, Target, Activity, Baby, ArrowUpRight, ArrowRight, AlertTriangle, Clock, Zap, BarChart3, PieChart as PieChartIcon, Award } from 'lucide-react';
 import { parseISO } from 'date-fns';
 import { useProducerData } from '../hooks/useProducerData';
 import { getSowStatusInfo } from '../utils/statusHelpers';
@@ -135,7 +135,7 @@ const StatsDashboard: React.FC<StatsDashboardProps> = React.memo(({ onSelectProd
       )}
 
       {/* Grid de Estatísticas Premium */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-7 gap-6">
         <PremiumStatCard
           icon={<Baby />}
           label="Leitões/Parto"
@@ -152,10 +152,17 @@ const StatsDashboard: React.FC<StatsDashboardProps> = React.memo(({ onSelectProd
           inverseTrend
         />
         <PremiumStatCard
+          icon={<Award />}
+          label="Taxa Natalidade"
+          value={`${currentStats.birthRate.toFixed(1)}%`}
+          color="text-emerald-500"
+          trend={currentStats.birthRate >= 85 ? 'up' : 'down'}
+        />
+        <PremiumStatCard
           icon={<Target />}
           label="Peso Médio"
           value={`${currentStats.avgBirthWeight.toFixed(2)}kg`}
-          color="text-emerald-600"
+          color="text-cyan-600"
         />
         <PremiumStatCard
           icon={<Calendar />}
@@ -313,17 +320,17 @@ const StatsDashboard: React.FC<StatsDashboardProps> = React.memo(({ onSelectProd
           <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Total de Inseminações</p>
         </div>
 
-        <div className="h-64 w-full">
+        <div className="h-72 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart
               layout="vertical"
               data={currentStats.boarBreedData}
-              margin={{ top: 5, right: 30, left: 40, bottom: 5 }}
+              margin={{ top: 5, right: 30, left: 40, bottom: 20 }}
             >
               <defs>
-                <linearGradient id="boarBarGrad" x1="0" y1="0" x2="1" y2="0">
-                  <stop offset="0%" stopColor="#10b981" stopOpacity={0.8} />
-                  <stop offset="100%" stopColor="#10b981" stopOpacity={1} />
+                <linearGradient id="usageBarGrad" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stopColor="#3b82f6" stopOpacity={0.8} />
+                  <stop offset="100%" stopColor="#3b82f6" stopOpacity={1} />
                 </linearGradient>
               </defs>
               <CartesianGrid strokeDasharray="3 3" horizontal={true} vertical={false} stroke="#f1f5f9" />
@@ -333,20 +340,90 @@ const StatsDashboard: React.FC<StatsDashboardProps> = React.memo(({ onSelectProd
                 dataKey="name"
                 axisLine={false}
                 tickLine={false}
-                tick={{ fontSize: 10, fill: '#475569', fontWeight: 800 }}
+                tick={{ fontSize: 11, fill: '#475569', fontWeight: 800 }}
                 width={100}
               />
               <Tooltip
                 contentStyle={{ borderRadius: '20px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}
                 cursor={{ fill: '#f8fafc', radius: 10 }}
+                formatter={(value: any) => [`${value} inseminações`, 'Uso Real']}
               />
-              <Bar dataKey="value" radius={[0, 10, 10, 0]} barSize={24}>
-                {currentStats.boarBreedData.map((_entry: any, index: number) => (
-                  <Cell key={`cell-boar-${index}`} fill={COLORS[index % COLORS.length]} />
-                ))}
-              </Bar>
+              <Bar name="Demanda de Sémen" dataKey="value" fill="url(#usageBarGrad)" radius={[0, 10, 10, 0]} barSize={24} />
             </BarChart>
           </ResponsiveContainer>
+        </div>
+        <div className="flex items-center gap-6 mt-4 ml-10">
+          <div className="flex items-center gap-2">
+            <div className="w-3 h-3 bg-blue-500 rounded-full shadow-sm" />
+            <span className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Doses de Sémen Aplicadas (IA)</span>
+          </div>
+        </div>
+      </motion.div>
+
+      {/* Tabela de Dados Exatos: Demanda por Raça */}
+      <motion.div
+        initial={{ opacity: 0, scale: 0.98 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className="glass-panel p-8 rounded-[2.5rem] shadow-sm border border-white/60"
+      >
+        <div className="flex items-center gap-3 mb-8">
+          <div className="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center text-blue-600">
+            <Target size={20} />
+          </div>
+          <h3 className="text-lg font-black text-slate-800 uppercase tracking-tight italic">Relatório de Precisão: Uso de Raças (Sémen)</h3>
+        </div>
+
+        <div className="overflow-hidden rounded-2xl border border-slate-100 bg-white/50">
+          <table className="w-full text-left">
+            <thead>
+              <tr className="bg-slate-50/80 text-[10px] font-black text-slate-400 uppercase tracking-widest border-b border-slate-100">
+                <th className="py-4 px-6">Raça do Macho (Sémen)</th>
+                <th className="py-4 px-6 text-center">Frequência de Uso</th>
+                <th className="py-4 px-6 text-right">Percentual de Participação</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-50">
+              {currentStats.boarBreedData.map((item: any, index: number) => {
+                const totalUsage = currentStats.boarBreedData.reduce((acc: number, cur: any) => acc + cur.value, 0);
+                const percentage = totalUsage > 0 ? (item.value / totalUsage) * 100 : 0;
+                
+                return (
+                  <tr key={index} className="hover:bg-blue-50/30 transition-colors group">
+                    <td className="py-4 px-6">
+                      <div className="flex items-center gap-3">
+                        <div className="w-2 h-2 rounded-full" style={{ backgroundColor: COLORS[index % COLORS.length] }} />
+                        <span className="font-bold text-slate-700">{item.name}</span>
+                      </div>
+                    </td>
+                    <td className="py-4 px-6 text-center">
+                      <span className="inline-flex items-center justify-center px-3 py-1 bg-blue-50 text-blue-600 rounded-full font-black text-sm border border-blue-100/50">
+                        {item.value} <span className="ml-1 text-[10px] opacity-60">IA</span>
+                      </span>
+                    </td>
+                    <td className="py-4 px-6 text-right">
+                      <div className="flex items-center justify-end gap-3 text-xs font-black text-slate-400">
+                        <div className="w-16 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                          <motion.div 
+                            initial={{ width: 0 }}
+                            animate={{ width: `${percentage}%` }}
+                            className="h-full bg-blue-500 rounded-full"
+                          />
+                        </div>
+                        <span className="w-10">{percentage.toFixed(1)}%</span>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+              {currentStats.boarBreedData.length === 0 && (
+                <tr>
+                  <td colSpan={3} className="py-10 text-center text-slate-400 font-bold italic">
+                    Nenhum registro de inseminação encontrado para este período.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
         </div>
       </motion.div>
 
