@@ -5,6 +5,7 @@ import { formatDate } from '../utils/dateHelpers';
 import { Printer, Loader2 } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { sanitizeFilename } from '../services/pdfService';
 
 interface Props {
   cycle: ReproductiveCycle;
@@ -172,7 +173,8 @@ const ReceiptGenerator: React.FC<Props> = ({ cycle }) => {
       doc.setTextColor(10, 37, 88);
       doc.text('ASSINATURA DO TÉCNICO RESPONSÁVEL', centerX, signY + 20, { align: 'center' });
 
-      doc.save(`Progene_Recibo_${cycle.id.slice(-4)}.pdf`);
+      const fileName = sanitizeFilename(`Progene_Recibo_${cycle.id.slice(-4)}`);
+      doc.save(`${fileName}.pdf`);
     } catch (error) {
       console.error(error);
       alert('Erro ao gerar o PDF do recibo Progene.');

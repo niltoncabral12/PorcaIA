@@ -24,7 +24,7 @@ export interface PigletRecord {
   earTag?: string;
   sex: 'M' | 'F';
   birthWeight: number;
-  condition: 'Vivo' | 'Natimorto' | 'Mumificado' | 'Fraco';
+  condition: 'Vivo' | 'Natimorto' | 'Mumificado' | 'Fraco' | 'Esmagamento';
   birthOrder: number;
   type: 'Puro' | 'Cruzado';
   observations?: string;
@@ -52,6 +52,7 @@ export interface FarrowingRecord {
   bornAlive?: number;
   stillborn?: number;
   mummified?: number;
+  crushed?: number;
   avgWeight?: number;
 
   piglets?: PigletRecord[];

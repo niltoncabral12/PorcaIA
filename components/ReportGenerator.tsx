@@ -1,4 +1,3 @@
-
 import React, { useState } from 'react';
 import { ReproductiveCycle } from '../types';
 import { formatDate, calculateEndHormoneDate } from '../utils/dateHelpers';
@@ -6,6 +5,7 @@ import { FileText, Loader2 } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { parseISO } from 'date-fns';
+import { sanitizeFilename } from '../services/pdfService';
 
 interface Props {
   cycle: ReproductiveCycle;
@@ -185,7 +185,8 @@ const ReportGenerator: React.FC<Props> = ({ cycle }) => {
         doc.text(`Página ${i} de ${totalPages} | Gerado em ${formatDate(new Date())}`, pageWidth / 2, footerY + 8, { align: 'center' });
       }
 
-      doc.save(`Progene_Relatorio_Ciclo_${cycle.id.slice(-4)}.pdf`);
+      const fileName = sanitizeFilename(`Progene_Relatorio_Ciclo_${cycle.id.slice(-4)}`);
+      doc.save(`${fileName}.pdf`);
     } catch (error) {
       console.error('Falha ao gerar PDF:', error);
       alert('Erro ao gerar o relatório Progene.');

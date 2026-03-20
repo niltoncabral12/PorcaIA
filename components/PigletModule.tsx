@@ -29,6 +29,7 @@ import {
 import { PigletRecord } from '../types';
 
 import { useApp } from '../context/AppContext';
+import { generateReproductiveReport } from '../services/pdfService';
 
 interface PigletModuleProps { }
 
@@ -98,6 +99,7 @@ const PigletModule: React.FC<PigletModuleProps> = React.memo(() => {
         next.bornAlive = piglets.filter(p => p.condition === 'Vivo' || p.condition === 'Fraco').length;
         next.stillborn = piglets.filter(p => p.condition === 'Natimorto').length;
         next.mummified = piglets.filter(p => p.condition === 'Mumificado').length;
+        next.crushed = piglets.filter(p => p.condition === 'Esmagamento').length;
         const totalWeight = piglets.reduce((acc, p) => acc + (p.birthWeight || 0), 0);
         next.avgWeight = parseFloat((next.totalBorn > 0 ? totalWeight / next.totalBorn : 0).toFixed(2));
       }
@@ -173,13 +175,13 @@ const PigletModule: React.FC<PigletModuleProps> = React.memo(() => {
       .filter(item => {
         const isFarrowed = !!item.sow.farrowing;
         const dueDate = new Date(item.cycle.dueDate);
-        
+
         // Regra: Sows perto do parto ou atrasadas
         const isNearOrOverdue = !isFarrowed && dueDate <= nearPartoThreshold;
-        
+
         // Regra: Já pariram mas não registraram leitões individuais ou bornAlive está zerado
-        const isFarrowedNoData = isFarrowed && 
-          item.sow.farrowing?.outcome === 'Nascimento' && 
+        const isFarrowedNoData = isFarrowed &&
+          item.sow.farrowing?.outcome === 'Nascimento' &&
           (!item.sow.farrowing.piglets || item.sow.farrowing.piglets.length === 0);
 
         return isNearOrOverdue || isFarrowedNoData;
@@ -188,8 +190,8 @@ const PigletModule: React.FC<PigletModuleProps> = React.memo(() => {
   }, [state.cycles, state.producers]);
 
   // All born piglets for the "Other place" global registry
-  const allRegisteredPiglets = useMemo(() => 
-    state.cycles.flatMap(c => 
+  const allRegisteredPiglets = useMemo(() =>
+    state.cycles.flatMap(c =>
       c.sows.flatMap(s => s.farrowing?.piglets || [])
     ).sort((a, b) => new Date(b.birthDate).getTime() - new Date(a.birthDate).getTime()),
     [state.cycles]
@@ -372,7 +374,8 @@ const PigletModule: React.FC<PigletModuleProps> = React.memo(() => {
                       <input
                         type="number"
                         className={`w-full px-6 py-4 border border-slate-200 rounded-2xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600 ${formData.piglets?.length ? 'bg-slate-100 cursor-not-allowed' : 'bg-slate-50'}`}
-                        value={formData.totalBorn || 0}
+                        value={formData.totalBorn === 0 ? '' : formData.totalBorn}
+                        placeholder="0"
                         readOnly={!!formData.piglets?.length}
                         onChange={e => {
                           const val = parseInt(e.target.value) || 0;
@@ -382,13 +385,14 @@ const PigletModule: React.FC<PigletModuleProps> = React.memo(() => {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
                     <div className="space-y-2">
                       <label className="text-xs font-black text-slate-400 uppercase tracking-widest ml-2">Nascidos Vivos</label>
                       <input
                         type="number"
                         className={`w-full px-6 py-4 border border-emerald-100 rounded-2xl font-bold text-emerald-700 outline-none focus:ring-2 focus:ring-emerald-600 ${formData.piglets?.length ? 'bg-slate-100 cursor-not-allowed' : 'bg-emerald-50'}`}
-                        value={formData.bornAlive || 0}
+                        value={formData.bornAlive === 0 ? '' : formData.bornAlive}
+                        placeholder="0"
                         readOnly={!!formData.piglets?.length}
                         onChange={e => {
                           const val = parseInt(e.target.value) || 0;
@@ -404,7 +408,8 @@ const PigletModule: React.FC<PigletModuleProps> = React.memo(() => {
                       <input
                         type="number"
                         className={`w-full px-6 py-4 border border-amber-100 rounded-2xl font-bold text-amber-700 outline-none focus:ring-2 focus:ring-amber-600 ${formData.piglets?.length ? 'bg-slate-100 cursor-not-allowed' : 'bg-amber-50'}`}
-                        value={formData.stillborn || 0}
+                        value={formData.stillborn === 0 ? '' : formData.stillborn}
+                        placeholder="0"
                         readOnly={!!formData.piglets?.length}
                         onChange={e => updateFormData({ stillborn: parseInt(e.target.value) || 0 })}
                       />
@@ -414,9 +419,21 @@ const PigletModule: React.FC<PigletModuleProps> = React.memo(() => {
                       <input
                         type="number"
                         className={`w-full px-6 py-4 border border-rose-100 rounded-2xl font-bold text-rose-700 outline-none focus:ring-2 focus:ring-rose-600 ${formData.piglets?.length ? 'bg-slate-100 cursor-not-allowed' : 'bg-rose-50'}`}
-                        value={formData.mummified || 0}
+                        value={formData.mummified === 0 ? '' : formData.mummified}
+                        placeholder="0"
                         readOnly={!!formData.piglets?.length}
                         onChange={e => updateFormData({ mummified: parseInt(e.target.value) || 0 })}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <label className="text-xs font-black text-slate-400 uppercase tracking-widest ml-2">Esmagados</label>
+                      <input
+                        type="number"
+                        className={`w-full px-6 py-4 border border-slate-100 rounded-2xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-slate-600 ${formData.piglets?.length ? 'bg-slate-100 cursor-not-allowed' : 'bg-slate-50'}`}
+                        value={formData.crushed === 0 ? '' : formData.crushed}
+                        placeholder="0"
+                        readOnly={!!formData.piglets?.length}
+                        onChange={e => updateFormData({ crushed: parseInt(e.target.value) || 0 })}
                       />
                     </div>
                   </div>
@@ -427,7 +444,8 @@ const PigletModule: React.FC<PigletModuleProps> = React.memo(() => {
                       type="number"
                       step="0.1"
                       className={`w-full px-6 py-4 border border-slate-200 rounded-2xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-600 ${formData.piglets?.length ? 'bg-slate-100 cursor-not-allowed' : 'bg-slate-50'}`}
-                      value={formData.avgWeight || 0}
+                      value={formData.avgWeight === 0 ? '' : formData.avgWeight}
+                      placeholder="0.00"
                       readOnly={!!formData.piglets?.length}
                       onChange={e => updateFormData({ avgWeight: parseFloat(e.target.value) || 0 })}
                     />
@@ -512,7 +530,8 @@ const PigletModule: React.FC<PigletModuleProps> = React.memo(() => {
                                   type="number"
                                   step="0.01"
                                   className="w-20 bg-transparent border-none focus:ring-0 font-bold text-slate-700 text-sm"
-                                  value={piglet.birthWeight}
+                                  value={piglet.birthWeight === 0 ? '' : piglet.birthWeight}
+                                  placeholder="0.00"
                                   onChange={e => updatePiglet(piglet.id, { birthWeight: parseFloat(e.target.value) || 0 })}
                                 />
                               </td>
@@ -522,12 +541,13 @@ const PigletModule: React.FC<PigletModuleProps> = React.memo(() => {
                                     piglet.condition === 'Fraco' ? 'text-amber-600' : 'text-rose-600'
                                     }`}
                                   value={piglet.condition}
-                                  onChange={e => updatePiglet(piglet.id, { condition: e.target.value as 'Vivo' | 'Natimorto' | 'Mumificado' | 'Fraco' })}
+                                  onChange={e => updatePiglet(piglet.id, { condition: e.target.value as 'Vivo' | 'Natimorto' | 'Mumificado' | 'Fraco' | 'Esmagamento' })}
                                 >
                                   <option value="Vivo">Vivo</option>
                                   <option value="Natimorto">Natimorto</option>
                                   <option value="Mumificado">Mumificado</option>
                                   <option value="Fraco">Fraco</option>
+                                  <option value="Esmagamento">Esmagamento</option>
                                 </select>
                               </td>
                               <td className="py-3 px-6">
@@ -939,6 +959,12 @@ const PigletModule: React.FC<PigletModuleProps> = React.memo(() => {
         </div>
 
         <div className="flex items-center gap-4">
+          <button
+            onClick={() => generateReproductiveReport(state)}
+            className="flex items-center gap-3 px-6 py-3 bg-[#0f172a] text-white rounded-[2rem] font-black uppercase tracking-[0.1em] hover:bg-slate-800 transition-all shadow-xl shadow-slate-900/20 group text-xs"
+          >
+            <FileText className="group-hover:scale-110 transition-transform" size={18} /> Exportar Relatório PDF
+          </button>
           <div className="px-6 py-3 bg-white border border-slate-200 rounded-2xl shadow-sm flex items-center gap-3">
             <div className="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center text-blue-600">
               <Activity size={20} />
@@ -958,117 +984,117 @@ const PigletModule: React.FC<PigletModuleProps> = React.memo(() => {
           <Clock className="text-blue-600" size={20} /> Partos Pendentes / Próximos
         </h3>
         <div className="bg-white rounded-[2.5rem] shadow-sm border border-slate-100 overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left">
-            <thead>
-              <tr className="bg-slate-50/50 text-[11px] font-black text-slate-400 uppercase tracking-[0.2em] border-b border-slate-100">
-                <th className="py-6 px-8">Matriz / Ciclo</th>
-                <th className="py-6 px-8">Genealogia (Macho)</th>
-                <th className="py-6 px-8">Previsão Parto</th>
-                <th className="py-6 px-8">Status / Resultado</th>
-                <th className="py-6 px-8 text-right">Ação</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-50">
-              {allSowsWithContext.map((item) => {
-                const { cycle, sow, producerName } = item;
-                const isFarrowed = !!sow.farrowing;
-                const isOverdue = !isFarrowed && new Date(cycle.dueDate) < new Date();
+          <div className="overflow-x-auto">
+            <table className="w-full text-left">
+              <thead>
+                <tr className="bg-slate-50/50 text-[11px] font-black text-slate-400 uppercase tracking-[0.2em] border-b border-slate-100">
+                  <th className="py-6 px-8">Matriz / Ciclo</th>
+                  <th className="py-6 px-8">Genealogia (Macho)</th>
+                  <th className="py-6 px-8">Previsão Parto</th>
+                  <th className="py-6 px-8">Status / Resultado</th>
+                  <th className="py-6 px-8 text-right">Ação</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-50">
+                {allSowsWithContext.map((item) => {
+                  const { cycle, sow, producerName } = item;
+                  const isFarrowed = !!sow.farrowing;
+                  const isOverdue = !isFarrowed && new Date(cycle.dueDate) < new Date();
 
-                return (
-                  <tr key={`${cycle.id}-${sow.id}`} className="hover:bg-slate-50/50 transition-colors group">
-                    <td className="py-6 px-8">
-                      <div className="flex items-center gap-4">
-                        <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${isFarrowed
-                          ? sow.farrowing?.outcome === 'Nascimento' ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'
-                          : 'bg-blue-50 text-blue-600'
-                          }`}>
-                          {isFarrowed
-                            ? sow.farrowing?.outcome === 'Nascimento' ? <CheckCircle2 size={24} /> : <Skull size={24} />
-                            : <Baby size={24} />
-                          }
-                        </div>
-                        <div>
-                          <p className="text-[10px] font-black text-blue-600 uppercase tracking-widest mb-0.5">{item.producerName}</p>
-                          <p className="font-black text-slate-800 tracking-tight">Brinco: {sow.id}</p>
-                          <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">{sow.breed} | OP: {sow.parity || 0}</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="py-6 px-8">
-                      <div className="flex items-center gap-2">
-                        <Dna size={14} className="text-slate-300" />
-                        <span className="text-sm font-bold text-slate-600">{sow.boarBreed}</span>
-                      </div>
-                      <p className="text-[10px] text-slate-400 font-medium">Insem: {formatDate(cycle.inseminationDate)}</p>
-                    </td>
-                    <td className="py-6 px-8">
-                      <div className="flex items-center gap-2">
-                        <Calendar size={14} className="text-slate-300" />
-                        <span className={`text-sm font-bold ${isOverdue ? 'text-rose-600' : 'text-slate-600'}`}>
-                          {formatDate(cycle.dueDate)}
-                        </span>
-                      </div>
-                      {isOverdue && <span className="text-[10px] font-black text-rose-500 uppercase tracking-widest">Atrasado</span>}
-                    </td>
-                    <td className="py-6 px-8">
-                      {isFarrowed ? (
+                  return (
+                    <tr key={`${cycle.id}-${sow.id}`} className="hover:bg-slate-50/50 transition-colors group">
+                      <td className="py-6 px-8">
                         <div className="flex items-center gap-4">
-                          {sow.farrowing?.outcome === 'Nascimento' ? (
-                            <>
-                              <div className="text-center">
-                                <p className="text-[10px] font-black text-slate-400 uppercase mb-1">Vivos</p>
-                                <p className="text-sm font-black text-emerald-600">{sow.farrowing?.bornAlive}</p>
-                              </div>
-                              <div className="w-px h-6 bg-slate-100"></div>
-                              <div className="text-center">
-                                <p className="text-[10px] font-black text-slate-400 uppercase mb-1">Peso</p>
-                                <p className="text-sm font-black text-blue-600">{sow.farrowing?.avgWeight}kg</p>
-                              </div>
-                            </>
-                          ) : (
-                            <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest ${sow.farrowing?.outcome === 'Aborto' ? 'bg-rose-50 text-rose-600' : 'bg-slate-100 text-slate-600'
-                              }`}>
-                              {sow.farrowing?.outcome}
-                            </span>
-                          )}
+                          <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${isFarrowed
+                            ? sow.farrowing?.outcome === 'Nascimento' ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'
+                            : 'bg-blue-50 text-blue-600'
+                            }`}>
+                            {isFarrowed
+                              ? sow.farrowing?.outcome === 'Nascimento' ? <CheckCircle2 size={24} /> : <Skull size={24} />
+                              : <Baby size={24} />
+                            }
+                          </div>
+                          <div>
+                            <p className="text-[10px] font-black text-blue-600 uppercase tracking-widest mb-0.5">{item.producerName}</p>
+                            <p className="font-black text-slate-800 tracking-tight">Brinco: {sow.id}</p>
+                            <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">{sow.breed} | OP: {sow.parity || 0}</p>
+                          </div>
                         </div>
-                      ) : (
-                        <span className="px-3 py-1 bg-blue-50 text-blue-600 text-[10px] font-black uppercase tracking-widest rounded-full">
-                          Aguardando
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-6 px-8 text-right">
-                      <button
-                        onClick={() => handleStartRecording(cycle.id, sow.id)}
-                        className={`px-5 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center gap-2 ml-auto ${isFarrowed
-                          ? 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                          : 'bg-blue-600 text-white hover:bg-blue-700 shadow-lg shadow-blue-500/10'
-                          }`}
-                      >
-                        {isFarrowed ? <History size={16} /> : <Plus size={16} />}
-                        {isFarrowed ? 'Editar' : 'Registrar Parto'}
-                      </button>
+                      </td>
+                      <td className="py-6 px-8">
+                        <div className="flex items-center gap-2">
+                          <Dna size={14} className="text-slate-300" />
+                          <span className="text-sm font-bold text-slate-600">{sow.boarBreed}</span>
+                        </div>
+                        <p className="text-[10px] text-slate-400 font-medium">Insem: {formatDate(cycle.inseminationDate)}</p>
+                      </td>
+                      <td className="py-6 px-8">
+                        <div className="flex items-center gap-2">
+                          <Calendar size={14} className="text-slate-300" />
+                          <span className={`text-sm font-bold ${isOverdue ? 'text-rose-600' : 'text-slate-600'}`}>
+                            {formatDate(cycle.dueDate)}
+                          </span>
+                        </div>
+                        {isOverdue && <span className="text-[10px] font-black text-rose-500 uppercase tracking-widest">Atrasado</span>}
+                      </td>
+                      <td className="py-6 px-8">
+                        {isFarrowed ? (
+                          <div className="flex items-center gap-4">
+                            {sow.farrowing?.outcome === 'Nascimento' ? (
+                              <>
+                                <div className="text-center">
+                                  <p className="text-[10px] font-black text-slate-400 uppercase mb-1">Vivos</p>
+                                  <p className="text-sm font-black text-emerald-600">{sow.farrowing?.bornAlive}</p>
+                                </div>
+                                <div className="w-px h-6 bg-slate-100"></div>
+                                <div className="text-center">
+                                  <p className="text-[10px] font-black text-slate-400 uppercase mb-1">Peso</p>
+                                  <p className="text-sm font-black text-blue-600">{sow.farrowing?.avgWeight}kg</p>
+                                </div>
+                              </>
+                            ) : (
+                              <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest ${sow.farrowing?.outcome === 'Aborto' ? 'bg-rose-50 text-rose-600' : 'bg-slate-100 text-slate-600'
+                                }`}>
+                                {sow.farrowing?.outcome}
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="px-3 py-1 bg-blue-50 text-blue-600 text-[10px] font-black uppercase tracking-widest rounded-full">
+                            Aguardando
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-6 px-8 text-right">
+                        <button
+                          onClick={() => handleStartRecording(cycle.id, sow.id)}
+                          className={`px-5 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center gap-2 ml-auto ${isFarrowed
+                            ? 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                            : 'bg-blue-600 text-white hover:bg-blue-700 shadow-lg shadow-blue-500/10'
+                            }`}
+                        >
+                          {isFarrowed ? <History size={16} /> : <Plus size={16} />}
+                          {isFarrowed ? 'Editar' : 'Registrar Parto'}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {allSowsWithContext.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="py-20 text-center">
+                      <div className="flex flex-col items-center gap-4 opacity-20 text-slate-400">
+                        <Baby size={64} />
+                        <p className="font-black uppercase tracking-[0.2em]">Nenhum parto pendente</p>
+                      </div>
                     </td>
                   </tr>
-                );
-              })}
-              {allSowsWithContext.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="py-20 text-center">
-                    <div className="flex flex-col items-center gap-4 opacity-20 text-slate-400">
-                      <Baby size={64} />
-                      <p className="font-black uppercase tracking-[0.2em]">Nenhum parto pendente</p>
-                    </div>
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
-    </div>
 
       <div className="space-y-4">
         <h3 className="text-lg font-black text-slate-800 uppercase tracking-tight italic flex items-center gap-2">
@@ -1110,15 +1136,14 @@ const PigletModule: React.FC<PigletModuleProps> = React.memo(() => {
                       </div>
                     </td>
                     <td className="py-6 px-8">
-                      <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest ${
-                        piglet.condition === 'Vivo' ? 'bg-emerald-50 text-emerald-600' : 
+                      <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest ${piglet.condition === 'Vivo' ? 'bg-emerald-50 text-emerald-600' :
                         piglet.condition === 'Fraco' ? 'bg-amber-50 text-amber-600' : 'bg-rose-50 text-rose-600'
-                      }`}>
+                        }`}>
                         {piglet.condition}
                       </span>
                     </td>
                     <td className="py-6 px-8 text-right">
-                      <button 
+                      <button
                         onClick={() => {
                           const cycle = state.cycles.find(c => c.id === piglet.cycleId);
                           const sow = cycle?.sows.find(s => s.id === piglet.sowId);

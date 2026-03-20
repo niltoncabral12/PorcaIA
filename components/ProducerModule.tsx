@@ -52,7 +52,7 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import { differenceInDays, addDays, parseISO, isAfter, isBefore } from 'date-fns';
 import { formatDate } from '../utils/dateHelpers';
-import { generateSowReport } from '../services/pdfService';
+import { generateSowReport, generateTechnicalBatchReport } from '../services/pdfService';
 import { ILHAS_CABO_VERDE, CABO_VERDE_GEOGRAPHY } from '../utils/geoData';
 
 const getMetricColor = (val: number, good: number, warn: number) => {
@@ -1056,20 +1056,37 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
 
                               <AnimatePresence>
                                 {selectedSowIds.length > 0 && (
-                                  <motion.button
-                                    initial={{ opacity: 0, scale: 0.9, x: 20 }}
-                                    animate={{ opacity: 1, scale: 1, x: 0 }}
-                                    exit={{ opacity: 0, scale: 0.9, x: 20 }}
-                                    onClick={() => {
-                                      const batchSows = selectedProducer.sows.filter(s => selectedSowIds.includes(s.id));
-                                      setPreSelectedSows(batchSows);
-                                      setIsAddingCycle(true);
-                                      setSelectedSowIds([]); // Limpa a seleção após iniciar
-                                    }}
-                                    className="bg-blue-600 hover:bg-blue-700 text-white px-8 py-4 rounded-2xl text-xs font-black uppercase tracking-widest flex items-center gap-3 transition-all shadow-xl shadow-blue-500/30 ring-4 ring-blue-500/10"
-                                  >
-                                    <RefreshCcw size={18} className="animate-spin-slow" /> Iniciar Ciclo em Lote ({selectedSowIds.length})
-                                  </motion.button>
+                                  <div className="flex flex-wrap items-center gap-3">
+                                    <motion.button
+                                      initial={{ opacity: 0, scale: 0.9, x: 20 }}
+                                      animate={{ opacity: 1, scale: 1, x: 0 }}
+                                      exit={{ opacity: 0, scale: 0.9, x: 20 }}
+                                      onClick={() => {
+                                        const summarizedSows = selectedProducer.sows
+                                          .filter(s => selectedSowIds.includes(s.id))
+                                          .map(s => getSowSummary(s));
+                                        generateTechnicalBatchReport(summarizedSows, selectedProducer, state);
+                                      }}
+                                      className="bg-slate-900 hover:bg-black text-white px-8 py-4 rounded-2xl text-xs font-black uppercase tracking-widest flex items-center gap-3 transition-all shadow-xl shadow-slate-200 ring-4 ring-slate-900/10"
+                                    >
+                                      <Sparkles size={18} className="text-blue-400" /> Relatório Técnico ({selectedSowIds.length})
+                                    </motion.button>
+
+                                    <motion.button
+                                      initial={{ opacity: 0, scale: 0.9, x: 20 }}
+                                      animate={{ opacity: 1, scale: 1, x: 0 }}
+                                      exit={{ opacity: 0, scale: 0.9, x: 20 }}
+                                      onClick={() => {
+                                        const batchSows = selectedProducer.sows.filter(s => selectedSowIds.includes(s.id));
+                                        setPreSelectedSows(batchSows);
+                                        setIsAddingCycle(true);
+                                        setSelectedSowIds([]); // Limpa a seleção após iniciar
+                                      }}
+                                      className="bg-blue-600 hover:bg-blue-700 text-white px-8 py-4 rounded-2xl text-xs font-black uppercase tracking-widest flex items-center gap-3 transition-all shadow-xl shadow-blue-500/30 ring-4 ring-blue-500/10"
+                                    >
+                                      <RefreshCcw size={18} className="animate-spin-slow" /> Iniciar Ciclo em Lote ({selectedSowIds.length})
+                                    </motion.button>
+                                  </div>
                                 )}
                               </AnimatePresence>
                             </header>
@@ -2062,7 +2079,7 @@ const SowPerformanceCard = ({ sow, onClose, onStartCycle }: { sow: SowData, onCl
         {/* TABELA: LEITÕES (LEITEGADAS) */}
         <section className="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm">
           <h4 className="text-[10px] font-black text-emerald-500 uppercase tracking-widest mb-4 flex items-center gap-2">
-            <Baby size={14} /> Leitões (Leitegadas)
+            <Baby size={14} /> Resumo de Leitegadas
           </h4>
           <div className="overflow-x-auto">
             <table className="w-full text-left whitespace-nowrap">
@@ -2089,6 +2106,72 @@ const SowPerformanceCard = ({ sow, onClose, onStartCycle }: { sow: SowData, onCl
                     <td colSpan={5} className="text-center py-6 text-slate-400 text-xs italic font-medium">Nenhuma leitegada registrada.</td>
                   </tr>
                 )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {/* TABELA: DETALHAMENTO INDIVIDUAL DE LEITÕES */}
+        <section className="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm">
+          <h4 className="text-[10px] font-black text-blue-600 uppercase tracking-widest mb-4 flex items-center gap-2">
+            <Users size={14} /> Lista Individual de Leitões
+          </h4>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left whitespace-nowrap">
+              <thead>
+                <tr className="bg-slate-50 text-[9px] font-black text-slate-400 uppercase tracking-widest border-y border-slate-100">
+                  <th className="py-3 px-4">Ref. Leitegada</th>
+                  <th className="py-3 px-4">ID Leitão</th>
+                  <th className="py-3 px-4">Sexo</th>
+                  <th className="py-3 px-4">Peso Nasc.</th>
+                  <th className="py-3 px-4">Condição</th>
+                  <th className="py-3 px-4">Tipo</th>
+                  <th className="py-3 px-4">Observações</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-50">
+                {history.some(f => f.outcome === 'Nascimento' && f.piglets && f.piglets.length > 0) ?
+                  history.filter(f => f.outcome === 'Nascimento')
+                    .sort((a, b) => new Date(b.actualDate).getTime() - new Date(a.actualDate).getTime())
+                    .flatMap(f => (f.piglets || []).map(p => ({
+                      ...p,
+                      f_litterId: f.litterId || `LT-${f.actualDate}-${sow.id}`
+                    })))
+                    .map((p, i) => (
+                      <tr key={i} className="hover:bg-slate-50/50 transition-colors">
+                        <td className="py-3 px-4 text-[10px] font-black text-slate-400 uppercase tracking-tighter">{p.f_litterId}</td>
+                        <td className="py-3 px-4">
+                          <div className="flex flex-col">
+                            <span className="text-xs font-black text-slate-700">{p.pigletId}</span>
+                            {p.earTag && <span className="text-[9px] font-bold text-blue-500">Brinco: {p.earTag}</span>}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className={`px-2 py-0.5 rounded-lg text-[10px] font-black ${p.sex === 'M' ? 'bg-blue-50 text-blue-600' : 'bg-pink-50 text-pink-600'}`}>
+                            {p.sex}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-xs font-bold text-slate-600">{p.birthWeight.toFixed(2)} kg</td>
+                        <td className="py-3 px-4">
+                          <span className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-widest ${p.condition === 'Vivo' ? 'bg-emerald-50 text-emerald-600' :
+                            p.condition === 'Fraco' ? 'bg-amber-50 text-amber-600' : 'bg-rose-50 text-rose-600'
+                            }`}>
+                            {p.condition}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-[10px] font-bold text-slate-500 uppercase">{p.type}</td>
+                        <td className="py-3 px-4 text-[10px] text-slate-400 italic max-w-[200px] truncate">{p.observations || '---'}</td>
+                      </tr>
+                    )) : (
+                    <tr>
+                      <td colSpan={7} className="text-center py-10 text-slate-400 text-xs italic font-medium">
+                        <div className="flex flex-col items-center gap-2 opacity-30">
+                          <Baby size={32} />
+                          <p>Nenhum leitão individual registrado para esta matriz.</p>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
               </tbody>
             </table>
           </div>
