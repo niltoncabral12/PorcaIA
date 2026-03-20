@@ -910,7 +910,7 @@ const BillingModule: React.FC = () => {
                 </table>
 
                 <div className="flex justify-end pt-8 border-t-2 border-slate-900">
-                  <div className="w-full max-w-[280px] space-y-3">
+                  <div className="w-full max-w-[320px] space-y-3">
                     <div className="flex justify-between items-center opacity-60">
                       <span className="text-[10px] font-black uppercase tracking-widest">Subtotal</span>
                       <span className="text-xs font-bold">{(viewingReceipt.totalAmount - viewingReceipt.transportCost).toLocaleString()} CVE</span>

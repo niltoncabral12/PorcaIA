@@ -376,25 +376,25 @@ export const generateServiceReceiptPDF = (receipt: any, producers: any[]) => {
   const finalY = (doc as any).lastAutoTable.finalY + 10;
   doc.setFontSize(12);
   doc.setFont('helvetica', 'bold');
-  doc.text('RESUMO DO PAGAMENTO', pageWidth - 80, finalY + 10);
+  doc.text('RESUMO DO PAGAMENTO', pageWidth - 100, finalY + 10);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
-  doc.text('SUBTOTAL:', pageWidth - 80, finalY + 20);
+  doc.text('SUBTOTAL:', pageWidth - 100, finalY + 20);
   doc.text(`${(receipt.totalAmount - receipt.transportCost).toLocaleString()} CVE`, pageWidth - margin, finalY + 20, { align: 'right' });
 
   if (receipt.transportCost > 0) {
-    doc.text('TRANSPORTE:', pageWidth - 80, finalY + 25);
+    doc.text('TRANSPORTE:', pageWidth - 100, finalY + 25);
     doc.text(`${receipt.transportCost.toLocaleString()} CVE`, pageWidth - margin, finalY + 25, { align: 'right' });
   }
 
   doc.setLineWidth(0.5);
-  doc.line(pageWidth - 80, finalY + 28, pageWidth - margin, finalY + 28);
+  doc.line(pageWidth - 100, finalY + 28, pageWidth - margin, finalY + 28);
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(14);
   doc.setTextColor(30, 64, 175);
-  doc.text('TOTAL A PAGAR:', pageWidth - 80, finalY + 36);
+  doc.text('TOTAL A PAGAR:', pageWidth - 100, finalY + 36);
   doc.text(`${receipt.totalAmount.toLocaleString()} CVE`, pageWidth - margin, finalY + 36, { align: 'right' });
 
   // Notas
