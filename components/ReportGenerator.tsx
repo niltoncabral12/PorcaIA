@@ -1,10 +1,11 @@
 
 import React, { useState } from 'react';
 import { ReproductiveCycle } from '../types';
-import { formatDate } from '../utils/dateHelpers';
+import { formatDate, calculateEndHormoneDate } from '../utils/dateHelpers';
 import { FileText, Loader2 } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { parseISO } from 'date-fns';
 
 interface Props {
   cycle: ReproductiveCycle;
@@ -80,6 +81,7 @@ const ReportGenerator: React.FC<Props> = ({ cycle }) => {
       const summaryData = [
         ['Protocolo Hormonal', cycle.hormoneType],
         ['Início Sincronização', formatDate(cycle.startDate)],
+        ['Fim da Aplicação (D18)', formatDate(calculateEndHormoneDate(parseISO(cycle.startDate.split('T')[0])))],
         ['Inseminação Planejada', formatDate(cycle.inseminationDate)],
         ['Previsão de Parto', formatDate(cycle.dueDate)]
       ];

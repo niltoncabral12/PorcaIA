@@ -35,12 +35,14 @@ export const generateReproductiveReport = (state: AppState) => {
   // Summary Stats
   let totalBorn = 0;
   let bornAlive = 0;
-  let totalSows = 0;
+  let totalSowsInseminated = 0;
+  let totalFarrowings = 0;
 
   state.cycles.forEach(c => {
-    totalSows += c.sows.length;
+    totalSowsInseminated += c.sows.length;
     c.sows.forEach(s => {
       if (s.farrowing?.outcome === 'Nascimento') {
+        totalFarrowings++;
         totalBorn += s.farrowing.totalBorn || 0;
         bornAlive += s.farrowing.bornAlive || 0;
       }
@@ -51,10 +53,11 @@ export const generateReproductiveReport = (state: AppState) => {
     startY: 55,
     head: [['Resumo de Performance Global', 'Valor']],
     body: [
-      ['Total de Matrizes em Ciclo Ativo', totalSows.toString() + ' matrizes'],
-      ['Produção Total de Leitões Nascidos', totalBorn.toString() + ' leitões'],
-      ['Efetivo de Nascidos Vivos (Viáveis)', bornAlive.toString() + ' leitões'],
-      ['Taxa de Sobrevivência (Nasc. Vivos / Total)', totalBorn > 0 ? `${((bornAlive / totalBorn) * 100).toFixed(1)}%` : '0%'],
+      ['Total de Matrizes Inseminadas', totalSowsInseminated.toString() + ' matrizes'],
+      ['Total de Partos Registrados', totalFarrowings.toString() + ' partos'],
+      ['Taxa de Natalidade Global', totalSowsInseminated > 0 ? `${((totalFarrowings / totalSowsInseminated) * 100).toFixed(1)}%` : '0%'],
+      ['Efetivo de Nascidos Vivos', bornAlive.toString() + ' leitões'],
+      ['Taxa de Sobrevivência (Vivos/Total)', totalBorn > 0 ? `${((bornAlive / totalBorn) * 100).toFixed(1)}%` : '0%'],
     ],
     theme: 'striped',
     headStyles: { fillColor: [10, 37, 88], fontStyle: 'bold' },
@@ -184,7 +187,8 @@ export const generateSowReport = (sow: any) => {
     startY: (doc as any).lastAutoTable.finalY + 15,
     head: [['Indicadores Vitalícios / Zootécnicos', 'Resultado Acumulado']],
     body: [
-      ['Total de Partos Registrados', history.length.toString()],
+      ['Total de Ciclos Reprodutivos', history.length.toString()],
+      ['Taxa de Natalidade Individual', history.length > 0 ? `${((history.filter((f: any) => f.outcome === 'Nascimento').length / history.length) * 100).toFixed(1)}%` : '0%'],
       ['Total de Leitões Nascidos (Histórico)', totalBorn.toString()],
       ['Média de Nascidos Vivos / Parto', history.length > 0 ? (totalAlive / history.length).toFixed(1) : '0'],
       ['Total de Leitões Desmamados', totalWeaned.toString()],
