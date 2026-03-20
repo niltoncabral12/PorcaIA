@@ -301,7 +301,7 @@ const BillingModule: React.FC = () => {
             </div>
             <div>
               <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Total Faturado</p>
-              <p className="text-2xl font-black text-slate-800">{stats.total.toLocaleString()} <span className="text-sm font-bold opacity-40">ECV</span></p>
+              <p className="text-2xl font-black text-slate-800">{stats.total.toLocaleString()} <span className="text-sm font-bold opacity-40">CVE</span></p>
             </div>
           </motion.div>
           <motion.div
@@ -313,7 +313,7 @@ const BillingModule: React.FC = () => {
             </div>
             <div>
               <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">A Receber ({stats.pendingCount})</p>
-              <p className="text-2xl font-black text-slate-800">{stats.pending.toLocaleString()} <span className="text-sm font-bold opacity-40">ECV</span></p>
+              <p className="text-2xl font-black text-slate-800">{stats.pending.toLocaleString()} <span className="text-sm font-bold opacity-40">CVE</span></p>
             </div>
           </motion.div>
           <motion.div
@@ -325,7 +325,7 @@ const BillingModule: React.FC = () => {
             </div>
             <div>
               <p className="text-[10px] font-black opacity-60 uppercase tracking-widest">Consolidado (Pago)</p>
-              <p className="text-2xl font-black text-white">{stats.paid.toLocaleString()} <span className="text-sm font-bold opacity-40">ECV</span></p>
+              <p className="text-2xl font-black text-white">{stats.paid.toLocaleString()} <span className="text-sm font-bold opacity-40">CVE</span></p>
             </div>
           </motion.div>
         </div>
@@ -394,7 +394,7 @@ const BillingModule: React.FC = () => {
                     <div className="flex items-center justify-between py-4 border-t border-slate-50">
                       <div>
                         <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Valor Total</p>
-                        <p className="text-xl font-black text-slate-800">{receipt.totalAmount.toLocaleString()} ECV</p>
+                        <p className="text-xl font-black text-slate-800">{receipt.totalAmount.toLocaleString()} CVE</p>
                       </div>
                       <button
                         onClick={() => setViewingReceipt(receipt)}
@@ -618,13 +618,13 @@ const BillingModule: React.FC = () => {
                                     <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center group-hover:bg-blue-600 group-hover:text-white transition-all">
                                       {service.category === 'pacote' ? <CheckCircle2 size={20} /> : <Activity size={20} />}
                                     </div>
-                                    <div className="text-center">
-                                      <p className="text-[10px] font-black text-slate-800 uppercase leading-tight line-clamp-2 min-h-[20px]">{service.description}</p>
-                                      <p className="text-[8px] font-bold text-slate-400 mt-2">
-                                        {service.price} ECV/un • Total:
-                                        <span className="text-blue-600 ml-1">{(service.price * selectedPigletIds.length).toLocaleString()} ECV</span>
-                                      </p>
-                                    </div>
+                                      <div className="text-center">
+                                        <p className="text-[10px] font-black text-slate-800 uppercase leading-tight line-clamp-2 min-h-[20px]">{service.description}</p>
+                                        <p className="text-[8px] font-bold text-slate-400 mt-2">
+                                          {service.price} CVE/un • Total:
+                                          <span className="text-blue-600 ml-1">{(service.price * selectedPigletIds.length).toLocaleString()} CVE</span>
+                                        </p>
+                                      </div>
                                   </button>
                                 ))}
                               </div>
@@ -643,7 +643,7 @@ const BillingModule: React.FC = () => {
                         >
                           <div>
                             <p className="font-black text-slate-800 text-sm">{service.description}</p>
-                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{service.price} ECV / {service.unit}</p>
+                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{service.price} CVE / {service.unit}</p>
                           </div>
                           <div className="w-10 h-10 bg-slate-50 rounded-xl flex items-center justify-center text-slate-300 group-hover:bg-blue-600 group-hover:text-white transition-all">
                             <Plus size={18} />
@@ -666,7 +666,7 @@ const BillingModule: React.FC = () => {
                             <span className="text-[10px] font-black border border-white/20 px-3 py-1 rounded-full uppercase">Melhor Oferta</span>
                           </div>
                           <p className="font-black text-lg mb-1">{pkg.description}</p>
-                          <p className="text-sm font-bold opacity-80">{pkg.price} ECV / {pkg.unit}</p>
+                          <p className="text-sm font-bold opacity-80">{pkg.price} CVE / {pkg.unit}</p>
                         </button>
                       ))}
                     </motion.div>
@@ -687,7 +687,7 @@ const BillingModule: React.FC = () => {
                               <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Suporte Mensal Progene</p>
                             </div>
                           </div>
-                          <p className="text-xl font-black text-emerald-600">{plano.price.toLocaleString()} ECV</p>
+                          <p className="text-xl font-black text-emerald-600">{plano.price.toLocaleString()} CVE</p>
                         </button>
                       ))}
                     </motion.div>
@@ -736,7 +736,7 @@ const BillingModule: React.FC = () => {
                               className="w-6 h-6 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-slate-400"
                             >+</button>
                           </div>
-                          <p className="text-sm font-black text-blue-600">{item.total.toLocaleString()} ECV</p>
+                          <p className="text-sm font-black text-blue-600">{item.total.toLocaleString()} CVE</p>
                         </div>
                       </div>
                     ))
@@ -746,7 +746,7 @@ const BillingModule: React.FC = () => {
                 <div className="pt-6 border-t border-slate-100 space-y-4">
                   <div className="space-y-3">
                     <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1 flex items-center gap-2">
-                      <Truck size={12} /> Custo de Transporte (ECV)
+                      <Truck size={12} /> Custo de Transporte (CVE)
                     </label>
                     <input
                       type="number"
@@ -763,7 +763,7 @@ const BillingModule: React.FC = () => {
                     </div>
                     <div className="flex justify-between items-end">
                       <span className="text-3xl font-black italic tracking-tighter">{totalAmount.toLocaleString()}</span>
-                      <span className="text-xs font-black mb-1.5 opacity-60">ECV</span>
+                      <span className="text-xs font-black mb-1.5 opacity-60">CVE</span>
                     </div>
                   </div>
 
@@ -894,32 +894,32 @@ const BillingModule: React.FC = () => {
                       <tr key={idx} className="group">
                         <td className="py-4 font-black text-slate-700 text-xs italic">{item.description}</td>
                         <td className="py-4 text-center font-bold text-slate-500 text-xs">{item.quantity}</td>
-                        <td className="py-4 text-right font-bold text-slate-500 text-xs">{item.price.toLocaleString()} ECV</td>
-                        <td className="py-4 text-right font-black text-slate-900 text-xs">{item.total.toLocaleString()} ECV</td>
+                        <td className="py-4 text-right font-bold text-slate-500 text-xs">{item.price.toLocaleString()} CVE</td>
+                        <td className="py-4 text-right font-black text-slate-900 text-xs">{item.total.toLocaleString()} CVE</td>
                       </tr>
                     ))}
                     {viewingReceipt.transportCost > 0 && (
                       <tr>
                         <td className="py-4 font-black text-slate-400 text-xs italic">Custo de Deslocação / Transporte</td>
                         <td className="py-4 text-center font-bold text-slate-400 text-xs">1</td>
-                        <td className="py-4 text-right font-bold text-slate-400 text-xs">{viewingReceipt.transportCost.toLocaleString()} ECV</td>
-                        <td className="py-4 text-right font-black text-slate-400 text-xs">{viewingReceipt.transportCost.toLocaleString()} ECV</td>
+                        <td className="py-4 text-right font-bold text-slate-400 text-xs">{viewingReceipt.transportCost.toLocaleString()} CVE</td>
+                        <td className="py-4 text-right font-black text-slate-400 text-xs">{viewingReceipt.transportCost.toLocaleString()} CVE</td>
                       </tr>
                     )}
                   </tbody>
                 </table>
 
                 <div className="flex justify-end pt-8 border-t-2 border-slate-900">
-                  <div className="w-full max-w-[200px] space-y-3">
+                  <div className="w-full max-w-[280px] space-y-3">
                     <div className="flex justify-between items-center opacity-60">
                       <span className="text-[10px] font-black uppercase tracking-widest">Subtotal</span>
-                      <span className="text-xs font-bold">{(viewingReceipt.totalAmount - viewingReceipt.transportCost).toLocaleString()} ECV</span>
+                      <span className="text-xs font-bold">{(viewingReceipt.totalAmount - viewingReceipt.transportCost).toLocaleString()} CVE</span>
                     </div>
                     <div className="flex justify-between items-center pt-2 border-t border-slate-50">
                       <span className={`text-xs font-black uppercase tracking-tighter ${viewingReceipt.status === 'pago' ? 'text-emerald-600' : 'text-blue-600'}`}>
                         {viewingReceipt.status === 'pago' ? 'Total Pago' : 'Total a Pagar'}
                       </span>
-                      <span className="text-2xl font-black italic text-slate-900">{viewingReceipt.totalAmount.toLocaleString()} ECV</span>
+                      <span className="text-2xl font-black italic text-slate-900">{viewingReceipt.totalAmount.toLocaleString()} CVE</span>
                     </div>
                   </div>
                 </div>

@@ -344,16 +344,16 @@ export const generateServiceReceiptPDF = (receipt: any, producers: any[]) => {
   const tableData = receipt.items.map((item: any) => [
     item.description,
     item.quantity.toString(),
-    `${item.price.toLocaleString()} ECV`,
-    `${item.total.toLocaleString()} ECV`
+    `${item.price.toLocaleString()} CVE`,
+    `${item.total.toLocaleString()} CVE`
   ]);
 
   if (receipt.transportCost > 0) {
     tableData.push([
       'Custo de Transporte / Deslocação',
       '1',
-      `${receipt.transportCost.toLocaleString()} ECV`,
-      `${receipt.transportCost.toLocaleString()} ECV`
+      `${receipt.transportCost.toLocaleString()} CVE`,
+      `${receipt.transportCost.toLocaleString()} CVE`
     ]);
   }
 
@@ -381,11 +381,11 @@ export const generateServiceReceiptPDF = (receipt: any, producers: any[]) => {
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
   doc.text('SUBTOTAL:', pageWidth - 80, finalY + 20);
-  doc.text(`${(receipt.totalAmount - receipt.transportCost).toLocaleString()} ECV`, pageWidth - margin, finalY + 20, { align: 'right' });
+  doc.text(`${(receipt.totalAmount - receipt.transportCost).toLocaleString()} CVE`, pageWidth - margin, finalY + 20, { align: 'right' });
 
   if (receipt.transportCost > 0) {
     doc.text('TRANSPORTE:', pageWidth - 80, finalY + 25);
-    doc.text(`${receipt.transportCost.toLocaleString()} ECV`, pageWidth - margin, finalY + 25, { align: 'right' });
+    doc.text(`${receipt.transportCost.toLocaleString()} CVE`, pageWidth - margin, finalY + 25, { align: 'right' });
   }
 
   doc.setLineWidth(0.5);
@@ -395,7 +395,7 @@ export const generateServiceReceiptPDF = (receipt: any, producers: any[]) => {
   doc.setFontSize(14);
   doc.setTextColor(30, 64, 175);
   doc.text('TOTAL A PAGAR:', pageWidth - 80, finalY + 36);
-  doc.text(`${receipt.totalAmount.toLocaleString()} ECV`, pageWidth - margin, finalY + 36, { align: 'right' });
+  doc.text(`${receipt.totalAmount.toLocaleString()} CVE`, pageWidth - margin, finalY + 36, { align: 'right' });
 
   // Notas
   if (receipt.notes) {
