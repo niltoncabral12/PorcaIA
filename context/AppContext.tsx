@@ -1,6 +1,6 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
-import { AppState, ReproductiveCycle, Producer, AppSettings, SowData } from '../types';
+import { AppState, ReproductiveCycle, Producer, AppSettings, SowData, ServiceReceipt } from '../types';
 import { loadStateFromSupabase, saveStateToSupabase } from '../services/supabaseStorage';
 import { useAuth } from './AuthContext';
 
@@ -12,6 +12,8 @@ interface AppContextType {
     updateCycleInState: (updatedCycle: ReproductiveCycle) => void;
     deleteCycle: (id: string) => void;
     updateSettings: (newSettings: AppSettings) => void;
+    saveServiceReceipt: (receipt: ServiceReceipt) => void;
+    deleteServiceReceipt: (id: string) => void;
     isLoading: boolean;
 }
 
@@ -25,6 +27,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         activeProducerId: null,
         property: { ownerName: '', contact: '', location: '' },
         cycles: [],
+        serviceReceipts: [],
         settings: {
             gestationDays: 114,
             heatIntervalMin: 4,
@@ -155,6 +158,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }));
     }, []);
 
+    const saveServiceReceipt = useCallback((receipt: ServiceReceipt) => {
+        setState(prev => {
+            const receipts = prev.serviceReceipts || [];
+            const exists = receipts.find(r => r.id === receipt.id);
+            let newReceipts;
+            if (exists) {
+                newReceipts = receipts.map(r => r.id === receipt.id ? receipt : r);
+            } else {
+                newReceipts = [receipt, ...receipts];
+            }
+            return { ...prev, serviceReceipts: newReceipts };
+        });
+    }, []);
+
+    const deleteServiceReceipt = useCallback((id: string) => {
+        setState(prev => ({
+            ...prev,
+            serviceReceipts: (prev.serviceReceipts || []).filter(r => r.id !== id)
+        }));
+    }, []);
+
     const updateSettings = useCallback((newSettings: AppSettings) => {
         setState(prev => ({ ...prev, settings: newSettings }));
     }, []);
@@ -167,8 +191,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateCycleInState,
         deleteCycle,
         updateSettings,
+        saveServiceReceipt,
+        deleteServiceReceipt,
         isLoading
-    }), [state, updateState, saveCycle, updateCycleInState, deleteCycle, updateSettings, isLoading]);
+    }), [state, updateState, saveCycle, updateCycleInState, deleteCycle, updateSettings, saveServiceReceipt, deleteServiceReceipt, isLoading]);
 
     return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 };

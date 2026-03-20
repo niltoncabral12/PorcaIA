@@ -177,11 +177,33 @@ export interface Producer {
   boars: BoarData[];
 }
 
+export interface ServiceItem {
+  id: string;
+  description: string;
+  price: number;
+  quantity: number;
+  total: number;
+  category: 'individual' | 'pacote' | 'plano' | 'deslocacao';
+}
+
+export interface ServiceReceipt {
+  id: string;
+  producerId: string;
+  producerName: string;
+  date: string;
+  items: ServiceItem[];
+  transportCost: number;
+  totalAmount: number;
+  notes?: string;
+  status: 'pendente' | 'pago';
+}
+
 export interface AppState {
   producers: Producer[];
   activeProducerId: string | null;
   property: PropertyInfo;
   cycles: ReproductiveCycle[];
+  serviceReceipts?: ServiceReceipt[];
   settings: AppSettings;
 }
 

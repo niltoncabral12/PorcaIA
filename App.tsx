@@ -18,7 +18,8 @@ import {
   Users,
   X,
   LogOut,
-  User as UserIcon
+  User as UserIcon,
+  Receipt
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ReproductiveCycle, AppState, AppSettings } from './types';
@@ -32,6 +33,7 @@ const WeatherWidget = React.lazy(() => import('./components/WeatherWidget'));
 const PigletModule = React.lazy(() => import('./components/PigletModule'));
 const AdvancedIndicators = React.lazy(() => import('./components/AdvancedIndicators'));
 const ProducerModule = React.lazy(() => import('./components/ProducerModule'));
+const BillingModule = React.lazy(() => import('./components/BillingModule'));
 import { useProducerData } from './hooks/useProducerData';
 import { useAuth } from './context/AuthContext';
 import AuthScreen from './components/Auth/AuthScreen';
@@ -50,7 +52,7 @@ const App: React.FC = () => {
     isLoading: isAppLoading
   } = useApp();
 
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'history' | 'schedule' | 'settings' | 'piglets' | 'indicators' | 'producers'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'history' | 'schedule' | 'settings' | 'piglets' | 'indicators' | 'producers' | 'billing'>('dashboard');
   const [editingCycle, setEditingCycle] = useState<ReproductiveCycle | null>(null);
 
   const { user, isAuthenticated, isLoading: isAuthLoading, logout } = useAuth();
@@ -198,6 +200,7 @@ const App: React.FC = () => {
           <SidebarItem icon={<BarChart3 size={20} />} label="Indicadores" active={activeTab === 'indicators'} onClick={() => setActiveTab('indicators')} disabled={isNoProducers} />
           <SidebarItem icon={<CalendarDays size={20} />} label="Agenda" active={activeTab === 'schedule'} onClick={() => setActiveTab('schedule')} disabled={isNoProducers} />
           <SidebarItem icon={<Baby size={20} />} label="Leitões" active={activeTab === 'piglets'} onClick={() => setActiveTab('piglets')} disabled={isNoProducers} />
+          <SidebarItem icon={<Receipt size={20} />} label="Faturamento" active={activeTab === 'billing'} onClick={() => setActiveTab('billing')} disabled={isNoProducers} />
           <SidebarItem icon={<HistoryIcon size={20} />} label="Gestão" active={activeTab === 'history'} onClick={() => setActiveTab('history')} disabled={isNoProducers} />
           <SidebarItem icon={<SettingsIcon size={20} />} label="Definições" active={activeTab === 'settings'} onClick={() => setActiveTab('settings')} />
         </nav>
@@ -410,6 +413,10 @@ const App: React.FC = () => {
                 </div>
               )}
 
+              {activeTab === 'billing' && (
+                <BillingModule />
+              )}
+
               {activeTab === 'settings' && (
                 <div className="space-y-6">
                   <h2 className="text-3xl font-black text-slate-800 tracking-tight">Definições do Sistema</h2>
@@ -427,6 +434,7 @@ const App: React.FC = () => {
         <MobileNavItem icon={<Users />} label="Produtores" active={activeTab === 'producers'} onClick={() => setActiveTab('producers')} />
         <MobileNavItem icon={<BarChart3 />} label="Indicadores" active={activeTab === 'indicators'} onClick={() => setActiveTab('indicators')} disabled={isNoProducers} />
         <MobileNavItem icon={<CalendarDays />} label="Agenda" active={activeTab === 'schedule'} onClick={() => setActiveTab('schedule')} disabled={isNoProducers} />
+        <MobileNavItem icon={<Receipt />} label="Faturas" active={activeTab === 'billing'} onClick={() => setActiveTab('billing')} disabled={isNoProducers} />
         <div className="relative -mt-12">
           <button
             onClick={() => {

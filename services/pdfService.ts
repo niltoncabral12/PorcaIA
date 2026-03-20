@@ -238,3 +238,140 @@ export const generateSowReport = (sow: any) => {
 
   doc.save(`Ficha_Sow_${sow.id}_${new Date().getTime()}.pdf`);
 };
+
+export const generateServiceReceiptPDF = (receipt: any, producers: any[]) => {
+  const doc = new jsPDF();
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const margin = 14;
+
+  const producer = producers.find(p => p.id === receipt.producerId);
+
+  // --- CABEÇALHO ---
+  doc.setFillColor(30, 64, 175); // Blue-700
+  doc.rect(0, 0, pageWidth, 50, 'F');
+
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(28);
+  doc.setFont('helvetica', 'bold');
+  doc.text('RECIBO DE SERVIÇO', margin, 25);
+
+  doc.setFontSize(10);
+  doc.setFont('helvetica', 'bold');
+  doc.text('Suporte & Assistência Técnica PROGENE', margin, 32);
+  doc.setFontSize(8);
+  doc.setFont('helvetica', 'normal');
+  doc.text('Equipamentos, Genética e Nutrição de Alta Performance', margin, 37);
+
+  doc.setFontSize(14);
+  doc.setFont('helvetica', 'bold');
+  doc.text(`Nº ${receipt.id}`, pageWidth - margin, 25, { align: 'right' });
+  doc.setFontSize(10);
+  doc.setFont('helvetica', 'normal');
+  doc.text(`DATA: ${formatDate(receipt.date)}`, pageWidth - margin, 32, { align: 'right' });
+
+  // Informações do Produtor e Consultoria
+  doc.setTextColor(15, 23, 42);
+  doc.setFontSize(11);
+  doc.setFont('helvetica', 'bold');
+  doc.text('CLIENTE / PRODUTOR:', margin, 65);
+  doc.text('PROGENE S.U. LDA:', pageWidth / 2 + 7, 65);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.text(receipt.producerName.toUpperCase(), margin, 72);
+  doc.text(producer?.location || '---', margin, 77);
+  doc.text(producer?.island || '---', margin, 82);
+
+  doc.setFont('helvetica', 'bold');
+  doc.text('MELHORAMENTO GENÉTICO ANIMAL', pageWidth / 2 + 7, 72);
+  doc.setFont('helvetica', 'normal');
+  doc.text('NIF: 293895392', pageWidth / 2 + 7, 77);
+  doc.text('FAZENDA, PRÉDIO FARMÁCIA 1º ANDAR', pageWidth / 2 + 7, 82);
+  doc.text('PRAIA, SANTIAGO - CABO VERDE', pageWidth / 2 + 7, 87);
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(30, 64, 175);
+  doc.text('3564551 / 5826085 | progene.comercial@besafegroup.cv', pageWidth / 2 + 7, 92);
+
+  // Tabela de Itens
+  const tableData = receipt.items.map((item: any) => [
+    item.description,
+    item.quantity.toString(),
+    `${item.price.toLocaleString()} ECV`,
+    `${item.total.toLocaleString()} ECV`
+  ]);
+
+  if (receipt.transportCost > 0) {
+    tableData.push([
+      'Custo de Transporte / Deslocação',
+      '1',
+      `${receipt.transportCost.toLocaleString()} ECV`,
+      `${receipt.transportCost.toLocaleString()} ECV`
+    ]);
+  }
+
+  autoTable(doc, {
+    startY: 100,
+    head: [['DESCRIÇÃO DO SERVIÇO', 'QTD', 'PREÇO UNIT.', 'TOTAL']],
+    body: tableData,
+    theme: 'striped',
+    headStyles: { fillColor: [30, 64, 175], fontStyle: 'bold' },
+    styles: { fontSize: 10, cellPadding: 5 },
+    columnStyles: {
+      0: { cellWidth: 100 },
+      1: { halign: 'center' },
+      2: { halign: 'right' },
+      3: { halign: 'right' }
+    }
+  });
+
+  // Resumo de Totais
+  const finalY = (doc as any).lastAutoTable.finalY + 10;
+  doc.setFontSize(12);
+  doc.setFont('helvetica', 'bold');
+  doc.text('RESUMO DO PAGAMENTO', pageWidth - 80, finalY + 10);
+  
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(10);
+  doc.text('SUBTOTAL:', pageWidth - 80, finalY + 20);
+  doc.text(`${(receipt.totalAmount - receipt.transportCost).toLocaleString()} ECV`, pageWidth - margin, finalY + 20, { align: 'right' });
+
+  if (receipt.transportCost > 0) {
+    doc.text('TRANSPORTE:', pageWidth - 80, finalY + 25);
+    doc.text(`${receipt.transportCost.toLocaleString()} ECV`, pageWidth - margin, finalY + 25, { align: 'right' });
+  }
+
+  doc.setLineWidth(0.5);
+  doc.line(pageWidth - 80, finalY + 28, pageWidth - margin, finalY + 28);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(14);
+  doc.setTextColor(30, 64, 175);
+  doc.text('TOTAL PAGO:', pageWidth - 80, finalY + 36);
+  doc.text(`${receipt.totalAmount.toLocaleString()} ECV`, pageWidth - margin, finalY + 36, { align: 'right' });
+
+  // Notas
+  if (receipt.notes) {
+    const notesY = finalY + 60;
+    doc.setTextColor(100);
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'bold');
+    doc.text('OBSERVAÇÕES:', margin, notesY);
+    doc.setFont('helvetica', 'italic');
+    const splitNotes = doc.splitTextToSize(receipt.notes, pageWidth - (margin * 2));
+    doc.text(splitNotes, margin, notesY + 5);
+  }
+
+  // Assinatura e Rodapé
+  const footerY = doc.internal.pageSize.getHeight() - 30;
+  doc.setDrawColor(200);
+  doc.line(margin, footerY, 80, footerY);
+  doc.setFontSize(8);
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(150);
+  doc.text('ASSINATURA DO TÉCNICO', 14, footerY + 5);
+
+  doc.text('OBRIGADO PELA PREFERÊNCIA', pageWidth / 2, doc.internal.pageSize.getHeight() - 10, { align: 'center' });
+  doc.text('Documento processado por computador', pageWidth / 2, doc.internal.pageSize.getHeight() - 6, { align: 'center' });
+
+  doc.save(`Recibo_Progene_${receipt.id}.pdf`);
+};
