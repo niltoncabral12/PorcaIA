@@ -82,6 +82,8 @@ const PigletModule: React.FC<PigletModuleProps> = React.memo(() => {
         stillborn: 0,
         mummified: 0,
         avgWeight: 0,
+        cycleId: cycleId,
+        sowId: sowId,
         observations: ''
       });
       setRecordingStep('selection');

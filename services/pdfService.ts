@@ -3,6 +3,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { AppState } from '../types';
 import { formatDate } from '../utils/dateHelpers';
+import { addDays } from 'date-fns';
 
 export const sanitizeFilename = (name: string): string => {
   return name
@@ -393,7 +394,7 @@ export const generateServiceReceiptPDF = (receipt: any, producers: any[]) => {
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(14);
   doc.setTextColor(30, 64, 175);
-  doc.text('TOTAL PAGO:', pageWidth - 80, finalY + 36);
+  doc.text('TOTAL A PAGAR:', pageWidth - 80, finalY + 36);
   doc.text(`${receipt.totalAmount.toLocaleString()} ECV`, pageWidth - margin, finalY + 36, { align: 'right' });
 
   // Notas
@@ -524,17 +525,34 @@ export const generateTechnicalBatchReport = (sows: any[], producer: any, state: 
     const statusText = (sow.status || 'N/A').toUpperCase();
     doc.text(`${sow.breed.toUpperCase()} | ${sow.category.toUpperCase()} | STATUS: ${statusText}`, margin, 29);
 
+    // Encontra o ciclo para pegar a data prevista planejada da Agenda
+    const associatedCycle = state.cycles.find(c =>
+      c.id === sow.farrowing?.cycleId ||
+      (c.sows.some(s => s.id === sow.id) && c.status === 'active')
+    );
+    const plannedDateStr = associatedCycle?.dueDate ? formatDate(associatedCycle.dueDate) : (sow.farrowing?.actualDate ? formatDate(sow.farrowing.actualDate) : '---');
+
+    // Calcula previsão de desmame (+30 dias) a partir da data planejada (Agenda)
+    let nextEventText = 'Aguardando Manejo';
+    const referenceDate = associatedCycle?.dueDate || sow.farrowing?.actualDate;
+    if (referenceDate) {
+      const fDate = new Date(referenceDate);
+      const calculatedWeaning = addDays(fDate, 30);
+      nextEventText = `Desmame em ${formatDate(calculatedWeaning.toISOString().split('T')[0])}`;
+    }
+
     // Grid de Informações Básicas
     autoTable(doc, {
       startY: 45,
       head: [['Característica Animal', 'Dados Registados em Sistema']],
       body: [
         ['Identificação (Brinco)', sow.id],
-        ['Raça / Genética', sow.breed],
+        ['Raça / Genética (Matriz)', sow.breed],
+        ['Genética do Reprodutor (Pai)', sow.boarBreed || 'Não Informado'],
         ['Ordem de Parto Atual', `${sow.parity}º Parto`],
         ['Total Leitões Vivos (Ciclo Atual)', sow.farrowing?.bornAlive?.toString() || '0'],
-        ['Data do Último Parto', sow.farrowing?.actualDate ? formatDate(sow.farrowing.actualDate) : 'Não Registado'],
-        ['Previsão Próximo Evento', sow.farrowing?.weaningDate ? `Desmame em ${formatDate(sow.farrowing.weaningDate)}` : 'Aguardando Manejo'],
+        ['Data do Último Parto (Agenda)', plannedDateStr],
+        ['Previsão Próximo Evento (Agenda + 30d)', nextEventText],
       ],
       theme: 'grid',
       headStyles: { fillColor: navy, fontStyle: 'bold' },
