@@ -391,7 +391,7 @@ const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, ini
             <div className="relative group">
               <input
                 type="date"
-                className={`w-full px-6 py-4 rounded-2xl border outline-none font-bold text-slate-700 transition-all ${getDay(parseISO(startDate)) === 2
+                className={`w-full px-6 py-4 rounded-2xl border outline-none font-bold text-slate-700 transition-all ${getDay(parseISO(startDate)) === 3
                   ? 'border-emerald-200 bg-emerald-50 focus:ring-emerald-500'
                   : 'border-slate-200 bg-slate-50 focus:ring-blue-600'
                   }`}
@@ -399,13 +399,13 @@ const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, ini
                 onChange={e => updateDates(e.target.value)}
               />
               <div className="mt-2 flex items-center gap-2">
-                {getDay(parseISO(startDate)) === 2 ? (
+                {getDay(parseISO(startDate)) === 3 ? (
                   <span className="text-[10px] font-black text-emerald-600 uppercase flex items-center gap-1">
-                    <Check size={12} /> Dia Ideal Progene (Terça)
+                    <Check size={12} /> Dia Ideal Progene (Quarta)
                   </span>
                 ) : (
                   <span className="text-[10px] font-black text-amber-500 uppercase flex items-center gap-1">
-                    <AlertCircle size={12} /> Sugestão: Iniciar na Terça
+                    <AlertCircle size={12} /> Sugestão: Iniciar na Quarta
                   </span>
                 )}
               </div>
@@ -447,7 +447,7 @@ const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, ini
               <ShieldAlert size={12} /> Filtro Técnico Progene
             </p>
             <p className="text-2xl font-black text-[#0a2558] tracking-tight mb-1">{inseminationDate ? formatDate(inseminationDate) : '---'}</p>
-            <p className="text-[10px] font-bold text-[#0a2558]/60 uppercase tracking-widest mb-3">Inseminação (Quarta-feira)</p>
+            <p className="text-[10px] font-bold text-[#0a2558]/60 uppercase tracking-widest mb-3">Inseminação (Quinta-feira)</p>
             <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/80 rounded-lg text-[9px] text-blue-600 font-black uppercase shadow-sm">
               <Check size={10} /> Protocolo 18+5 (23 dias) OK
             </div>

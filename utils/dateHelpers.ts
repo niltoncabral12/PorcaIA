@@ -7,19 +7,20 @@ import { ptBR } from 'date-fns/locale';
  * 1. Protocolo Hormonal (18 dias)
  * 2. Preparação Calor (5 dias)
  * 3. Total Mínimo: 23 dias (D0 a D23 inclusivo, ou seja, startDate + 22 dias)
- * 4. FATOR CRÍTICO: Inseminação deve ocorrer APENAS na quarta-feira.
+ * 4. FATOR CRÍTICO: Inseminação deve ocorrer APENAS na quinta-feira.
  */
 export const calculateInseminationDate = (startDate: Date): Date => {
   // O "Dia 23" do ciclo é startDate + 22 dias se contarmos startDate como Dia 1
   const minEligibleDate = addDays(startDate, 22);
-  const dayOfWeek = getDay(minEligibleDate); // 0=Dom, 1=Seg, 2=Ter, 3=Qua...
+  const dayOfWeek = getDay(minEligibleDate); // 0=Dom, 1=Seg, 2=Ter, 3=Qua, 4=Qui...
 
-  // Se for quarta-feira e atingiu os 23 dias inclusivos, ok.
-  // Se não for quarta-feira, pulamos para a PRÓXIMA quarta-feira.
-  // dias para chegar na quarta (3)
-  const daysToWednesday = (3 - dayOfWeek + 7) % 7;
+  // LÓGICA ATUALIZADA: Inseminação deve ocorrer APENAS na quinta-feira.
+  // Se for quinta-feira e atingiu os 23 dias inclusivos, ok.
+  // Se não for quinta-feira, pulamos para a PRÓXIMA quinta-feira.
+  // dias para chegar na quinta (4)
+  const daysToThursday = (4 - dayOfWeek + 7) % 7;
 
-  return addDays(minEligibleDate, daysToWednesday);
+  return addDays(minEligibleDate, daysToThursday);
 };
 
 /**
@@ -39,12 +40,12 @@ export const calculateDueDate = (inseminationDate: Date, gestationDays: number =
 
 /**
  * Retorna o dia da semana ideal para começar o protocolo (0-6),
- * para que a inseminação caia exatamente numa quarta-feira no Dia 23 do ciclo.
+ * para que a inseminação caia exatamente numa quinta-feira no Dia 23 do ciclo.
  * 22 dias de distância (D1 ao D23). 22 % 7 = 1 dia de desvio.
- * Se queremos que caia na Quarta (3), o início deve ser 3 - 1 = Terça (2).
+ * Se queremos que caia na Quinta (4), o início deve ser 4 - 1 = Quarta (3).
  */
 export const getIdealStartDay = (): number => {
-  return 2; // Terça-feira é o dia Progene ideal
+  return 3; // Quarta-feira é o novo dia Progene ideal
 };
 
 /**
@@ -56,13 +57,13 @@ export const getDayName = (dayIndex: number): string => {
 };
 
 /**
- * Retorna a próxima data ideal para começar o protocolo (Terça-feira).
+ * Retorna a próxima data ideal para começar o protocolo (Quarta-feira).
  */
 export const getNextIdealStartDate = (date: Date): Date => {
   const idealDay = getIdealStartDay();
   const currentDay = getDay(date);
   const daysToAdd = (idealDay - currentDay + 7) % 7;
-  // Se já for terça mas queremos a próxima real pra evitar confusão imediata
+  // Se já for quarta mas queremos a próxima real pra evitar confusão imediata
   return addDays(date, daysToAdd === 0 ? 0 : daysToAdd);
 };
 
