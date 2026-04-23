@@ -391,7 +391,7 @@ const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, ini
             <div className="relative group">
               <input
                 type="date"
-                className={`w-full px-6 py-4 rounded-2xl border outline-none font-bold text-slate-700 transition-all ${getDay(parseISO(startDate)) === 3
+                className={`w-full px-6 py-4 rounded-2xl border outline-none font-bold text-slate-700 transition-all ${getDay(parseISO(startDate)) === 2
                   ? 'border-emerald-200 bg-emerald-50 focus:ring-emerald-500'
                   : 'border-slate-200 bg-slate-50 focus:ring-blue-600'
                   }`}
@@ -399,13 +399,13 @@ const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, ini
                 onChange={e => updateDates(e.target.value)}
               />
               <div className="mt-2 flex items-center gap-2">
-                {getDay(parseISO(startDate)) === 3 ? (
+                {getDay(parseISO(startDate)) === 2 ? (
                   <span className="text-[10px] font-black text-emerald-600 uppercase flex items-center gap-1">
-                    <Check size={12} /> Dia Ideal Progene (Quarta)
+                    <Check size={12} /> Dia Ideal Progene (Terça)
                   </span>
                 ) : (
                   <span className="text-[10px] font-black text-amber-500 uppercase flex items-center gap-1">
-                    <AlertCircle size={12} /> Sugestão: Iniciar na Quarta
+                    <AlertCircle size={12} /> Sugestão: Iniciar na Terça
                   </span>
                 )}
               </div>
@@ -439,20 +439,6 @@ const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, ini
         </div>
 
         <div className="mt-10 grid grid-cols-1 sm:grid-cols-3 gap-6">
-          <div className="bg-blue-50 p-6 rounded-3xl border border-blue-100 relative overflow-hidden group">
-            <div className="absolute -right-4 -top-4 p-4 opacity-[0.03] group-hover:scale-110 transition-transform">
-              <Calendar size={120} className="text-blue-900" />
-            </div>
-            <p className="text-[10px] font-black text-blue-600 uppercase tracking-[0.2em] mb-2 flex items-center gap-2">
-              <ShieldAlert size={12} /> Filtro Técnico Progene
-            </p>
-            <p className="text-2xl font-black text-[#0a2558] tracking-tight mb-1">{inseminationDate ? formatDate(inseminationDate) : '---'}</p>
-            <p className="text-[10px] font-bold text-[#0a2558]/60 uppercase tracking-widest mb-3">Inseminação (Quinta-feira)</p>
-            <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/80 rounded-lg text-[9px] text-blue-600 font-black uppercase shadow-sm">
-              <Check size={10} /> Protocolo 18+5 (23 dias) OK
-            </div>
-          </div>
-
           <div className="bg-indigo-50 p-6 rounded-3xl border border-indigo-100 relative overflow-hidden group">
             <div className="absolute -right-4 -top-4 p-4 opacity-[0.03] group-hover:scale-110 transition-transform">
               <Activity size={100} className="text-indigo-900" />
@@ -462,6 +448,20 @@ const CycleForm: React.FC<Props> = React.memo(({ onSave, onCancel, property, ini
               {startDate ? formatDate(calculateEndHormoneDate(parseISO(startDate))) : '---'}
             </p>
             <p className="text-[10px] font-bold text-indigo-900/60 uppercase tracking-widest">Protocolo D18 Completo</p>
+          </div>
+
+          <div className="bg-blue-50 p-6 rounded-3xl border border-blue-100 relative overflow-hidden group">
+            <div className="absolute -right-4 -top-4 p-4 opacity-[0.03] group-hover:scale-110 transition-transform">
+              <Calendar size={120} className="text-blue-900" />
+            </div>
+            <p className="text-[10px] font-black text-blue-600 uppercase tracking-[0.2em] mb-2 flex items-center gap-2">
+              <ShieldAlert size={12} /> Filtro Técnico Progene
+            </p>
+            <p className="text-2xl font-black text-[#0a2558] tracking-tight mb-1">{inseminationDate ? formatDate(inseminationDate) : '---'}</p>
+            <p className="text-[10px] font-bold text-[#0a2558]/60 uppercase tracking-widest mb-3">Inseminação (Quarta-feira)</p>
+            <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/80 rounded-lg text-[9px] text-blue-600 font-black uppercase shadow-sm">
+              <Check size={10} /> Protocolo 18+5 (23 dias) OK
+            </div>
           </div>
 
           <div className="bg-slate-50 p-6 rounded-3xl border border-slate-200 relative overflow-hidden group">
