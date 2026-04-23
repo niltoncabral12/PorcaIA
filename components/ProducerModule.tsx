@@ -184,6 +184,13 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
       onUpdateState({ producers: updatedProducers });
       setEditingProducer(null);
     } else {
+      // Verificar se já existe um produtor com o mesmo nome
+      const exists = state.producers.some(p => p.name.toLowerCase().trim() === newProducer.name?.toLowerCase().trim());
+      if (exists) {
+        alert('Já existe um produtor cadastrado com este nome.');
+        return;
+      }
+
       // Criar novo produtor
       const producer: Producer = {
         id: `PROD-${Date.now().toString().slice(-6)}`,

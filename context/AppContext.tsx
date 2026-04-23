@@ -134,6 +134,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                                 newSow.parity = (newSow.parity || 0) + 1;
                             }
 
+                            // Atualizar histórico (Dossiê)
+                            const currentHistory = newSow.history || [];
+                            // Adicionamos o ID do ciclo ao farrowing para controle
+                            const farrowingWithCycle = { ...cycleSow.farrowing, cycleId: updatedCycle.id };
+                            
+                            // Verificar se já existe registro deste ciclo no histórico
+                            const historyIndex = currentHistory.findIndex(h => h.cycleId === updatedCycle.id);
+                            if (historyIndex >= 0) {
+                                // Atualiza o registro existente
+                                currentHistory[historyIndex] = farrowingWithCycle;
+                            } else {
+                                // Adiciona novo registro
+                                currentHistory.push(farrowingWithCycle);
+                            }
+                            newSow.history = currentHistory;
+
                             return newSow;
                         }
                         return sow;
