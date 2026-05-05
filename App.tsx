@@ -113,14 +113,51 @@ const App: React.FC = () => {
     setForceAddProducer(type === 'new');
   };
 
+  const hasSupabaseConfig = !!import.meta.env.VITE_SUPABASE_URL && !!import.meta.env.VITE_SUPABASE_ANON_KEY;
+
   if (isAuthLoading || (isAuthenticated && isAppLoading)) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <motion.div
-          animate={{ scale: [1, 1.1, 1], rotate: [0, 90, 180, 270, 360] }}
-          transition={{ duration: 2, repeat: Infinity }}
-          className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full"
-        />
+        <div className="flex flex-col items-center gap-4">
+          <motion.div
+            animate={{ scale: [1, 1.1, 1], rotate: [0, 90, 180, 270, 360] }}
+            transition={{ duration: 2, repeat: Infinity }}
+            className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full"
+          />
+          <p className="text-xs font-black text-slate-400 uppercase tracking-widest animate-pulse">Iniciando Progene...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!hasSupabaseConfig) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 p-6">
+        <div className="max-w-md w-full bg-white rounded-[2.5rem] p-10 shadow-2xl border border-red-100 text-center">
+          <div className="w-20 h-20 bg-red-50 text-red-500 rounded-3xl flex items-center justify-center mx-auto mb-6">
+            <X size={40} />
+          </div>
+          <h2 className="text-2xl font-black text-slate-800 tracking-tight italic uppercase mb-4">Configuração Incompleta</h2>
+          <p className="text-slate-500 font-medium mb-8">
+            As variáveis de ambiente do <strong>Supabase</strong> não foram encontradas. 
+            Se você está na Vercel, adicione <code>VITE_SUPABASE_URL</code> e <code>VITE_SUPABASE_ANON_KEY</code> nas configurações do projeto.
+          </p>
+          <div className="bg-slate-50 rounded-2xl p-4 text-left mb-8">
+            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 text-center">Como resolver:</p>
+            <ol className="text-xs text-slate-600 space-y-2 list-decimal pl-4 font-medium">
+              <li>Vá ao painel da Vercel</li>
+              <li>Settings → Environment Variables</li>
+              <li>Adicione as chaves do seu projeto Supabase</li>
+              <li>Faça um novo deploy (Redeploy)</li>
+            </ol>
+          </div>
+          <button 
+            onClick={() => window.location.reload()} 
+            className="w-full bg-slate-900 text-white py-4 rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-slate-800 transition-all"
+          >
+            Tentar Novamente
+          </button>
+        </div>
       </div>
     );
   }
