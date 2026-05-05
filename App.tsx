@@ -226,7 +226,7 @@ const App: React.FC = () => {
         </div>
 
         <nav className="flex flex-col gap-1.5 flex-1">
-          <SidebarItem icon={<LayoutDashboard size={20} />} label="Painel" active={activeTab === 'dashboard'} onClick={() => setActiveTab('dashboard')} disabled={isNoProducers} />
+          <SidebarItem icon={<LayoutDashboard size={20} />} label="Painel" active={activeTab === 'dashboard'} onClick={() => setActiveTab('dashboard')} />
           <SidebarItem icon={<Users size={20} />} label="Produtores" active={activeTab === 'producers'} onClick={() => setActiveTab('producers')} />
           <SidebarItem
             icon={<UserPlus size={20} />}
@@ -234,11 +234,11 @@ const App: React.FC = () => {
             active={false}
             onClick={handleNewProducerClick}
           />
-          <SidebarItem icon={<BarChart3 size={20} />} label="Indicadores" active={activeTab === 'indicators'} onClick={() => setActiveTab('indicators')} disabled={isNoProducers} />
-          <SidebarItem icon={<CalendarDays size={20} />} label="Agenda" active={activeTab === 'schedule'} onClick={() => setActiveTab('schedule')} disabled={isNoProducers} />
-          <SidebarItem icon={<Baby size={20} />} label="Leitões" active={activeTab === 'piglets'} onClick={() => setActiveTab('piglets')} disabled={isNoProducers} />
-          <SidebarItem icon={<Receipt size={20} />} label="Faturamento" active={activeTab === 'billing'} onClick={() => setActiveTab('billing')} disabled={isNoProducers} />
-          <SidebarItem icon={<HistoryIcon size={20} />} label="Gestão" active={activeTab === 'history'} onClick={() => setActiveTab('history')} disabled={isNoProducers} />
+          <SidebarItem icon={<BarChart3 size={20} />} label="Indicadores" active={activeTab === 'indicators'} onClick={() => setActiveTab('indicators')} />
+          <SidebarItem icon={<CalendarDays size={20} />} label="Agenda" active={activeTab === 'schedule'} onClick={() => setActiveTab('schedule')} />
+          <SidebarItem icon={<Baby size={20} />} label="Leitões" active={activeTab === 'piglets'} onClick={() => setActiveTab('piglets')} />
+          <SidebarItem icon={<Receipt size={20} />} label="Faturamento" active={activeTab === 'billing'} onClick={() => setActiveTab('billing')} />
+          <SidebarItem icon={<HistoryIcon size={20} />} label="Gestão" active={activeTab === 'history'} onClick={() => setActiveTab('history')} />
           <SidebarItem icon={<SettingsIcon size={20} />} label="Definições" active={activeTab === 'settings'} onClick={() => setActiveTab('settings')} />
         </nav>
 
@@ -497,7 +497,7 @@ const SidebarItem = ({ icon, label, active, onClick, disabled }: { icon: React.R
   <button
     onClick={onClick}
     disabled={disabled}
-    className={`flex items-center gap-4 px-4 py-3.5 rounded-2xl transition-all font-black text-xs uppercase tracking-widest text-left w-full group relative overflow-hidden ${disabled ? 'opacity-40 cursor-not-allowed hidden' : ''
+    className={`flex items-center gap-4 px-4 py-3.5 rounded-2xl transition-all font-black text-xs uppercase tracking-widest text-left w-full group relative overflow-hidden ${disabled ? 'opacity-40 cursor-not-allowed' : ''
       } ${active
         ? 'bg-blue-600 shadow-lg shadow-blue-600/20 text-white'
         : 'text-slate-400 hover:bg-white/5 hover:text-white'
