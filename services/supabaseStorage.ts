@@ -32,7 +32,7 @@ let saveTimeout: ReturnType<typeof setTimeout> | null = null;
 // ==========================================
 // CARREGAR ESTADO COMPLETO DO SUPABASE
 // ==========================================
-export const loadStateFromSupabase = async (): Promise<AppState> => {
+export const loadStateFromSupabase = async (): Promise<AppState | null> => {
     try {
         const { data, error } = await supabase
             .from('app_state')
@@ -40,10 +40,16 @@ export const loadStateFromSupabase = async (): Promise<AppState> => {
             .eq('id', 'global')
             .single();
 
-        if (error || !data) {
-            console.log('Sem dados no Supabase, usando estado padrão.');
-            return DEFAULT_STATE;
+        if (error) {
+            if (error.code === 'PGRST116') { // Código para "não encontrado"
+                console.log('Sem dados no Supabase, iniciando novo estado.');
+                return DEFAULT_STATE;
+            }
+            console.error('Erro ao consultar Supabase:', error);
+            return null;
         }
+
+        if (!data) return DEFAULT_STATE;
 
         const savedState = data.data as AppState;
 
@@ -56,8 +62,8 @@ export const loadStateFromSupabase = async (): Promise<AppState> => {
             settings: savedState.settings || DEFAULT_SETTINGS,
         };
     } catch (err) {
-        console.error('Erro ao carregar do Supabase:', err);
-        return DEFAULT_STATE;
+        console.error('Erro fatal ao carregar do Supabase:', err);
+        return null;
     }
 };
 

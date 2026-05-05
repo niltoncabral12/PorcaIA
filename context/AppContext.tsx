@@ -22,45 +22,67 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const { isAuthenticated } = useAuth();
     const [isLoading, setIsLoading] = useState(true);
-    const [state, setState] = useState<AppState>({
-        producers: [],
-        activeProducerId: null,
-        property: { ownerName: '', contact: '', location: '' },
-        cycles: [],
-        serviceReceipts: [],
-        settings: {
-            gestationDays: 114,
-            heatIntervalMin: 4,
-            heatIntervalMax: 7,
-            estrousCycleDays: 21,
-            alertDaysAdvance: 5,
-            availableHormones: ['PG600', 'OvuGel', 'Regumate', 'Altresyn'],
-            sowBreeds: ['SRD', 'Duroc', 'Pietrain', 'Large White', 'Landrace', 'Híbrido', 'Mistura', 'R. Terra'],
-            boarBreeds: ['Large White', 'Landrace', 'Duroc', 'Pietrain'],
-            pricing: {
-                hormonePerSow: 2500,
-                laborPerService: 3500,
-                semenMaternal: 10000,
-                semenFinalizador: 8000,
+    const [isDataLoaded, setIsDataLoaded] = useState(false);
+    const [state, setState] = useState<AppState>(() => {
+        // Tentar carregar do localStorage como backup imediato antes mesmo do Supabase
+        const localData = localStorage.getItem('progene_backup');
+        if (localData) {
+            try {
+                return JSON.parse(localData);
+            } catch (e) {
+                console.error('Erro ao ler backup local');
             }
         }
+        return {
+            producers: [],
+            activeProducerId: null,
+            property: { ownerName: '', contact: '', location: '' },
+            cycles: [],
+            serviceReceipts: [],
+            settings: {
+                gestationDays: 114,
+                heatIntervalMin: 4,
+                heatIntervalMax: 7,
+                estrousCycleDays: 21,
+                alertDaysAdvance: 5,
+                availableHormones: ['PG600', 'OvuGel', 'Regumate', 'Altresyn'],
+                sowBreeds: ['SRD', 'Duroc', 'Pietrain', 'Large White', 'Landrace', 'Híbrido', 'Mistura', 'R. Terra'],
+                boarBreeds: ['Large White', 'Landrace', 'Duroc', 'Pietrain'],
+                pricing: {
+                    hormonePerSow: 2500,
+                    laborPerService: 3500,
+                    semenMaternal: 10000,
+                    semenFinalizador: 8000,
+                }
+            }
+        };
     });
 
     useEffect(() => {
         if (isAuthenticated) {
             setIsLoading(true);
             loadStateFromSupabase().then(supabaseState => {
-                setState(supabaseState);
+                if (supabaseState) {
+                    setState(supabaseState);
+                    setIsDataLoaded(true);
+                    // Atualizar backup local com dados do Supabase
+                    localStorage.setItem('progene_backup', JSON.stringify(supabaseState));
+                } else {
+                    console.error('Falha ao sincronizar com nuvem. Mantendo dados locais para segurança.');
+                    // Em caso de erro, não marcamos como Loaded para evitar que o save limpe o banco
+                }
                 setIsLoading(false);
             });
         }
     }, [isAuthenticated]);
 
     useEffect(() => {
-        if (isAuthenticated && !isLoading) {
+        if (isAuthenticated && !isLoading && isDataLoaded) {
             saveStateToSupabase(state);
+            // Salvar sempre no localStorage como redundância
+            localStorage.setItem('progene_backup', JSON.stringify(state));
         }
-    }, [state, isAuthenticated, isLoading]);
+    }, [state, isAuthenticated, isLoading, isDataLoaded]);
 
     const updateState = useCallback((newState: Partial<AppState>) => {
         setState(prev => {

@@ -60,6 +60,19 @@ const App: React.FC = () => {
 
   const [showProducerChoice, setShowProducerChoice] = useState(false);
   const [forceAddProducer, setForceAddProducer] = useState(false);
+  const [isOnline, setIsOnline] = useState(navigator.onLine);
+
+  // Monitorar status da internet
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
 
   const isNoProducers = state.producers.length === 0;
   const isNoProducerActive = !state.activeProducerId;
@@ -284,7 +297,28 @@ const App: React.FC = () => {
         </div>
       </aside>
 
-      <main className="flex-1 p-4 md:p-8 max-w-6xl mx-auto w-full">
+      <main className="flex-1 p-4 md:p-8 max-w-6xl mx-auto w-full relative">
+        {/* Indicador de Sincronização */}
+        <div className="absolute top-4 right-8 z-10 hidden md:block">
+          <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest border ${isOnline
+            ? 'bg-emerald-50 text-emerald-600 border-emerald-100'
+            : 'bg-amber-50 text-amber-600 border-amber-100 animate-pulse'
+            }`}>
+            <div className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+            {isOnline ? 'Nuvem Sincronizada' : 'Modo Offline (Salvo Local)'}
+          </div>
+        </div>
+
+        {/* Mobile Sync Indicator */}
+        <div className="md:hidden flex justify-center mb-4">
+          <div className={`flex items-center gap-2 px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-widest border ${isOnline
+            ? 'bg-emerald-50 text-emerald-600 border-emerald-100'
+            : 'bg-amber-50 text-amber-600 border-amber-100'
+            }`}>
+            <div className={`w-1 h-1 rounded-full ${isOnline ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+            {isOnline ? 'Sincronizado' : 'Salvo no Aparelho'}
+          </div>
+        </div>
         {/* Context Header: Acessibilidade e Clareza de Dados */}
         {!isNoProducers && (
           <header className="mb-8 flex flex-wrap items-center gap-3">
