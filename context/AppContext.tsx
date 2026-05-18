@@ -1,8 +1,40 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import localforage from 'localforage';
 import { AppState, ReproductiveCycle, Producer, AppSettings, SowData, ServiceReceipt } from '../types';
 import { loadStateFromSupabase, saveStateToSupabase } from '../services/supabaseStorage';
+import { sendCycleToWebhook } from '../services/webhookService';
 import { useAuth } from './AuthContext';
+
+// Configura o LocalForage para usar IndexedDB
+localforage.config({
+    name: 'ProgeneDB',
+    storeName: 'app_state'
+});
+
+const DEFAULT_STATE: AppState = {
+    producers: [],
+    activeProducerId: null,
+    property: { ownerName: '', contact: '', location: '' },
+    cycles: [],
+    serviceReceipts: [],
+    settings: {
+        gestationDays: 114,
+        heatIntervalMin: 4,
+        heatIntervalMax: 7,
+        estrousCycleDays: 21,
+        alertDaysAdvance: 5,
+        availableHormones: ['PG600', 'OvuGel', 'Regumate', 'Altresyn'],
+        sowBreeds: ['SRD', 'Duroc', 'Pietrain', 'Large White', 'Landrace', 'Híbrido', 'Mistura', 'R. Terra'],
+        boarBreeds: ['Large White', 'Landrace', 'Duroc', 'Pietrain'],
+        pricing: {
+            hormonePerSow: 2500,
+            laborPerService: 3500,
+            semenMaternal: 10000,
+            semenFinalizador: 8000,
+        }
+    }
+};
 
 interface AppContextType {
     state: AppState;
@@ -23,64 +55,48 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const { isAuthenticated } = useAuth();
     const [isLoading, setIsLoading] = useState(true);
     const [isDataLoaded, setIsDataLoaded] = useState(false);
-    const [state, setState] = useState<AppState>(() => {
-        // Tentar carregar do localStorage como backup imediato antes mesmo do Supabase
-        const localData = localStorage.getItem('progene_backup');
-        if (localData) {
-            try {
-                return JSON.parse(localData);
-            } catch (e) {
-                console.error('Erro ao ler backup local');
-            }
-        }
-        return {
-            producers: [],
-            activeProducerId: null,
-            property: { ownerName: '', contact: '', location: '' },
-            cycles: [],
-            serviceReceipts: [],
-            settings: {
-                gestationDays: 114,
-                heatIntervalMin: 4,
-                heatIntervalMax: 7,
-                estrousCycleDays: 21,
-                alertDaysAdvance: 5,
-                availableHormones: ['PG600', 'OvuGel', 'Regumate', 'Altresyn'],
-                sowBreeds: ['SRD', 'Duroc', 'Pietrain', 'Large White', 'Landrace', 'Híbrido', 'Mistura', 'R. Terra'],
-                boarBreeds: ['Large White', 'Landrace', 'Duroc', 'Pietrain'],
-                pricing: {
-                    hormonePerSow: 2500,
-                    laborPerService: 3500,
-                    semenMaternal: 10000,
-                    semenFinalizador: 8000,
-                }
-            }
-        };
-    });
+    const [state, setState] = useState<AppState>(DEFAULT_STATE);
 
     useEffect(() => {
-        if (isAuthenticated) {
+        const initializeApp = async () => {
+            if (!isAuthenticated) return;
+            
             setIsLoading(true);
-            loadStateFromSupabase().then(supabaseState => {
-                if (supabaseState) {
-                    setState(supabaseState);
-                    setIsDataLoaded(true);
-                    // Atualizar backup local com dados do Supabase
-                    localStorage.setItem('progene_backup', JSON.stringify(supabaseState));
-                } else {
-                    console.error('Falha ao sincronizar com nuvem. Mantendo dados locais para segurança.');
-                    // Em caso de erro, não marcamos como Loaded para evitar que o save limpe o banco
+            
+            // 1. Tentar carregar do IndexedDB primeiro (super rápido e sem limite de 5MB)
+            try {
+                const localData = await localforage.getItem<AppState>('progene_backup');
+                if (localData) {
+                    setState(localData);
                 }
-                setIsLoading(false);
-            });
-        }
+            } catch (e) {
+                console.error('Erro ao ler backup local via IndexedDB', e);
+            }
+
+            // 2. Sincronizar com a nuvem (Supabase)
+            const supabaseState = await loadStateFromSupabase();
+            if (supabaseState) {
+                setState(supabaseState);
+                setIsDataLoaded(true);
+                // Atualizar backup local com os dados mais recentes da nuvem
+                await localforage.setItem('progene_backup', supabaseState);
+            } else {
+                console.error('Falha ao sincronizar com nuvem. Mantendo dados locais (IndexedDB) para segurança.');
+                // Define isDataLoaded para permitir edições offline seguras
+                setIsDataLoaded(true);
+            }
+            
+            setIsLoading(false);
+        };
+
+        initializeApp();
     }, [isAuthenticated]);
 
     useEffect(() => {
         if (isAuthenticated && !isLoading && isDataLoaded) {
             saveStateToSupabase(state);
-            // Salvar sempre no localStorage como redundância
-            localStorage.setItem('progene_backup', JSON.stringify(state));
+            // Salvar sempre no IndexedDB como redundância local robusta
+            localforage.setItem('progene_backup', state).catch(e => console.error('Erro ao salvar no IndexedDB:', e));
         }
     }, [state, isAuthenticated, isLoading, isDataLoaded]);
 
@@ -103,6 +119,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }, []);
 
     const saveCycle = useCallback((cycle: ReproductiveCycle) => {
+        if (state.settings.webhookUrl) {
+            sendCycleToWebhook(state.settings.webhookUrl, cycle, state.producers);
+        }
         setState(prev => {
             // 1. Atualizar banco de produtores com novas matrizes se necessário
             const updatedProducers = prev.producers.map(p => {
@@ -132,9 +151,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 cycles: newCycles
             };
         });
-    }, []);
+    }, [state.settings.webhookUrl, state.producers]);
 
     const updateCycleInState = useCallback((updatedCycle: ReproductiveCycle) => {
+        if (state.settings.webhookUrl) {
+            sendCycleToWebhook(state.settings.webhookUrl, updatedCycle, state.producers);
+        }
         setState(prev => {
             const oldCycle = prev.cycles.find(c => c.id === updatedCycle.id);
 
@@ -187,7 +209,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 cycles: prev.cycles.map(c => c.id === updatedCycle.id ? updatedCycle : c)
             };
         });
-    }, []);
+    }, [state.settings.webhookUrl, state.producers]);
 
     const deleteCycle = useCallback((id: string) => {
         setState(prev => ({

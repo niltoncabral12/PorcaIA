@@ -210,7 +210,32 @@ const SettingsManager: React.FC = () => {
                 <CloudBackup state={state} />
               </div>
 
-              <div className="bg-rose-50 rounded-[2.5rem] border border-rose-100 p-8 md:p-10 relative overflow-hidden group">
+              {/* Webhook (Planilhas Automáticas) */}
+              <div className="bg-white rounded-[2.5rem] border border-slate-100 p-8 md:p-10 shadow-sm">
+                <h4 className="text-xl font-black text-slate-800 mb-4 flex items-center gap-3 italic uppercase tracking-tight">
+                  <Database className="text-emerald-600" size={24} /> Planilhas Automáticas (Make / Zapier)
+                </h4>
+                <p className="text-sm text-slate-500 font-medium mb-8">
+                  Sincronize automaticamente os partos e ciclos fechados direto para o Google Sheets ou Excel. Cole a URL do seu Webhook abaixo:
+                </p>
+                <div className="flex flex-col md:flex-row items-center gap-6">
+                  <input
+                    type="url"
+                    placeholder="https://hook.us1.make.com/..."
+                    className="flex-1 w-full px-6 py-4 rounded-2xl border border-slate-200 font-black text-slate-700 bg-slate-50 focus:ring-2 focus:ring-emerald-600 outline-none transition-all"
+                    value={localSettings.webhookUrl || ''}
+                    onChange={e => setLocalSettings({ ...localSettings, webhookUrl: e.target.value })}
+                  />
+                  <button
+                    onClick={handleSaveSettings}
+                    className="w-full md:w-auto bg-emerald-600 text-white px-8 py-4 rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-emerald-700 transition-all shadow-xl shadow-emerald-500/20 flex items-center justify-center gap-2"
+                  >
+                    <Save size={18} /> Salvar URL
+                  </button>
+                </div>
+              </div>
+
+              {/* <div className="bg-rose-50 rounded-[2.5rem] border border-rose-100 p-8 md:p-10 relative overflow-hidden group">
                 <div className="absolute top-0 right-0 p-8 opacity-5 group-hover:scale-110 transition-transform">
                   <ShieldAlert size={120} className="text-rose-900" />
                 </div>
@@ -238,7 +263,7 @@ const SettingsManager: React.FC = () => {
                     </button>
                   </div>
                 </div>
-              </div>
+              </div> */}
             </div>
           )}
         </motion.div>

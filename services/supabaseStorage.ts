@@ -23,6 +23,7 @@ const DEFAULT_STATE: AppState = {
     activeProducerId: null,
     property: { ownerName: '', contact: '', location: '' },
     cycles: [],
+    serviceReceipts: [],
     settings: DEFAULT_SETTINGS,
 };
 
@@ -36,30 +37,37 @@ export const loadStateFromSupabase = async (): Promise<AppState | null> => {
     try {
         const { data, error } = await supabase
             .from('app_state')
-            .select('data')
-            .eq('id', 'global')
-            .single();
+            .select('id, data');
 
         if (error) {
-            if (error.code === 'PGRST116') { // Código para "não encontrado"
-                console.log('Sem dados no Supabase, iniciando novo estado.');
-                return DEFAULT_STATE;
-            }
             console.error('Erro ao consultar Supabase:', error);
             return null;
         }
 
-        if (!data) return DEFAULT_STATE;
+        if (!data || data.length === 0) return DEFAULT_STATE;
 
-        const savedState = data.data as AppState;
+        // Migração: Se o banco ainda estiver no formato antigo ('global'), carregamos ele
+        const globalRecord = data.find(r => r.id === 'global');
+        if (globalRecord && data.length === 1) {
+            const savedState = globalRecord.data as AppState;
+            return {
+                producers: savedState.producers || [],
+                activeProducerId: savedState.activeProducerId || null,
+                property: savedState.property || DEFAULT_STATE.property,
+                cycles: savedState.cycles || [],
+                serviceReceipts: savedState.serviceReceipts || [],
+                settings: savedState.settings || DEFAULT_SETTINGS,
+            };
+        }
 
-        // Garantir que todos os campos existem (proteção contra dados parciais)
+        // Novo formato estruturado (dados divididos por módulo em vez de um grande JSON)
         return {
-            producers: savedState.producers || [],
-            activeProducerId: savedState.activeProducerId || null,
-            property: savedState.property || DEFAULT_STATE.property,
-            cycles: savedState.cycles || [],
-            settings: savedState.settings || DEFAULT_SETTINGS,
+            producers: data.find(r => r.id === 'producers')?.data || [],
+            activeProducerId: null, // Tela limpa por segurança ao carregar em outro aparelho
+            property: data.find(r => r.id === 'property')?.data || DEFAULT_STATE.property,
+            cycles: data.find(r => r.id === 'cycles')?.data || [],
+            serviceReceipts: data.find(r => r.id === 'serviceReceipts')?.data || [],
+            settings: data.find(r => r.id === 'settings')?.data || DEFAULT_SETTINGS,
         };
     } catch (err) {
         console.error('Erro fatal ao carregar do Supabase:', err);
@@ -79,19 +87,26 @@ export const saveStateToSupabase = async (state: AppState): Promise<void> => {
             const { data: { session } } = await supabase.auth.getSession();
             const userId = session?.user?.id;
             const userName = session?.user?.user_metadata?.name || 'Técnico';
+            const timestamp = new Date().toISOString();
+
+            // Dividindo o estado em várias linhas para evitar estourar o limite
+            // e proteger contra corrupção geral de arquivo (Option 4).
+            const recordsToSave = [
+                { id: 'producers', data: state.producers, updated_at: timestamp, updated_by: userId, updated_by_name: userName },
+                { id: 'cycles', data: state.cycles, updated_at: timestamp, updated_by: userId, updated_by_name: userName },
+                { id: 'serviceReceipts', data: state.serviceReceipts || [], updated_at: timestamp, updated_by: userId, updated_by_name: userName },
+                { id: 'settings', data: state.settings, updated_at: timestamp, updated_by: userId, updated_by_name: userName },
+                { id: 'property', data: state.property, updated_at: timestamp, updated_by: userId, updated_by_name: userName }
+            ];
 
             const { error } = await supabase
                 .from('app_state')
-                .upsert({
-                    id: 'global',
-                    data: state,
-                    updated_at: new Date().toISOString(),
-                    updated_by: userId,
-                    updated_by_name: userName,
-                }, { onConflict: 'id' });
+                .upsert(recordsToSave, { onConflict: 'id' });
 
             if (error) {
                 console.error('Erro ao salvar no Supabase:', error);
+            } else {
+                console.log('✅ Dados salvos com segurança (modo particionado).');
             }
         } catch (err) {
             console.error('Erro de conexão ao salvar:', err);

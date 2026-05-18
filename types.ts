@@ -146,6 +146,7 @@ export interface AppSettings {
   boarBreeds: string[];
   alertDaysAdvance: number;
   pricing: PricingSettings;
+  webhookUrl?: string; // URL do Make.com ou Zapier para envio automático
 }
 
 export interface BoarData {

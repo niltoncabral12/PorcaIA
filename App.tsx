@@ -90,8 +90,10 @@ const App: React.FC = () => {
     setActiveTab('dashboard');
   }, [setState]);
 
-  const handleClearHistory = useCallback(() => {
+  const handleClearHistory = useCallback(async () => {
     localStorage.clear();
+    const localforage = (await import('localforage')).default;
+    await localforage.clear();
     window.location.reload();
   }, []);
 
@@ -241,12 +243,12 @@ const App: React.FC = () => {
         <nav className="flex flex-col gap-1.5 flex-1">
           <SidebarItem icon={<LayoutDashboard size={20} />} label="Painel" active={activeTab === 'dashboard'} onClick={() => setActiveTab('dashboard')} />
           <SidebarItem icon={<Users size={20} />} label="Produtores" active={activeTab === 'producers'} onClick={() => setActiveTab('producers')} />
-          <SidebarItem
+          {/* <SidebarItem
             icon={<UserPlus size={20} />}
             label="Novo Produtor"
             active={false}
             onClick={handleNewProducerClick}
-          />
+          /> */}
           <SidebarItem icon={<BarChart3 size={20} />} label="Indicadores" active={activeTab === 'indicators'} onClick={() => setActiveTab('indicators')} />
           <SidebarItem icon={<CalendarDays size={20} />} label="Agenda" active={activeTab === 'schedule'} onClick={() => setActiveTab('schedule')} />
           <SidebarItem icon={<Baby size={20} />} label="Leitões" active={activeTab === 'piglets'} onClick={() => setActiveTab('piglets')} />
@@ -499,29 +501,34 @@ const App: React.FC = () => {
         </AnimatePresence>
       </main>
 
-      {/* Mobile Nav Refinada */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white/80 backdrop-blur-lg border-t border-slate-200 flex justify-around items-center p-4 z-20 shadow-[0_-10px_20px_rgba(0,0,0,0.05)]">
-        <MobileNavItem icon={<Home />} label="Início" active={activeTab === 'dashboard'} onClick={() => setActiveTab('dashboard')} disabled={isNoProducers} />
-        <MobileNavItem icon={<Users />} label="Produtores" active={activeTab === 'producers'} onClick={() => setActiveTab('producers')} />
-        <MobileNavItem icon={<BarChart3 />} label="Indicadores" active={activeTab === 'indicators'} onClick={() => setActiveTab('indicators')} disabled={isNoProducers} />
-        <MobileNavItem icon={<CalendarDays />} label="Agenda" active={activeTab === 'schedule'} onClick={() => setActiveTab('schedule')} disabled={isNoProducers} />
-        <MobileNavItem icon={<Receipt />} label="Faturas" active={activeTab === 'billing'} onClick={() => setActiveTab('billing')} disabled={isNoProducers} />
-        <div className="relative -mt-12">
-          <button
-            onClick={() => {
-              if (isNoProducerActive) {
-                handleNewProducerClick();
-              } else {
-                setActiveTab('producers');
-              }
-            }}
-            className={`w-14 h-14 rounded-2xl flex items-center justify-center text-white shadow-xl border-4 border-white transition-all bg-blue-600 shadow-blue-500/40`}
-          >
-            <Plus size={28} />
-          </button>
+      {/* Mobile Nav Refinada - Scroll Horizontal */}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white/90 backdrop-blur-xl border-t border-slate-200 z-50 shadow-[0_-10px_30px_rgba(0,0,0,0.08)] pb-safe">
+        <div className="flex overflow-x-auto items-end px-4 py-3 gap-6 no-scrollbar snap-x scroll-smooth">
+          <MobileNavItem icon={<Home />} label="Início" active={activeTab === 'dashboard'} onClick={() => setActiveTab('dashboard')} disabled={isNoProducers} />
+          <MobileNavItem icon={<Users />} label="Produtores" active={activeTab === 'producers'} onClick={() => setActiveTab('producers')} />
+          <MobileNavItem icon={<BarChart3 />} label="Indicadores" active={activeTab === 'indicators'} onClick={() => setActiveTab('indicators')} disabled={isNoProducers} />
+          
+          <div className="relative -mt-6 flex-shrink-0 snap-center z-10 px-2">
+            <button
+              onClick={() => {
+                if (isNoProducerActive) {
+                  // handleNewProducerClick();
+                  setActiveTab('producers');
+                } else {
+                  setActiveTab('producers');
+                }
+              }}
+              className="w-14 h-14 rounded-full flex items-center justify-center text-white shadow-xl border-4 border-white transition-all bg-blue-600 shadow-blue-500/40 hover:scale-105 active:scale-95"
+            >
+              <Plus size={28} />
+            </button>
+          </div>
+
+          <MobileNavItem icon={<CalendarDays />} label="Agenda" active={activeTab === 'schedule'} onClick={() => setActiveTab('schedule')} disabled={isNoProducers} />
+          <MobileNavItem icon={<Receipt />} label="Faturas" active={activeTab === 'billing'} onClick={() => setActiveTab('billing')} disabled={isNoProducers} />
+          <MobileNavItem icon={<HistoryIcon />} label="Gestão" active={activeTab === 'history'} onClick={() => setActiveTab('history')} disabled={isNoProducers} />
+          <MobileNavItem icon={<SettingsIcon />} label="Ajustes" active={activeTab === 'settings'} onClick={() => setActiveTab('settings')} />
         </div>
-        <MobileNavItem icon={<HistoryIcon />} label="Gestão" active={activeTab === 'history'} onClick={() => setActiveTab('history')} disabled={isNoProducers} />
-        <MobileNavItem icon={<SettingsIcon />} label="Ajustes" active={activeTab === 'settings'} onClick={() => setActiveTab('settings')} />
       </nav>
     </div>
   );
@@ -555,15 +562,15 @@ const MobileNavItem = ({ icon, label, active, onClick, disabled }: { icon: React
   <button
     onClick={disabled ? undefined : onClick}
     disabled={disabled}
-    className={`flex flex-col items-center gap-1.5 transition-all ${active
+    className={`flex flex-col items-center gap-1.5 transition-all flex-shrink-0 min-w-[4.5rem] snap-center py-1 ${active
       ? 'text-blue-600 scale-110'
       : disabled
         ? 'opacity-20 cursor-not-allowed'
-        : 'text-slate-400'
+        : 'text-slate-400 hover:text-slate-600'
       }`}
   >
-    {React.isValidElement(icon) ? React.cloneElement(icon as React.ReactElement<{ size?: number, strokeWidth?: number }>, { size: 22, strokeWidth: active ? 2.5 : 2 }) : icon}
-    <span className={`text-[10px] font-bold uppercase tracking-tighter ${active ? 'opacity-100' : 'opacity-60'}`}>{label}</span>
+    {React.isValidElement(icon) ? React.cloneElement(icon as React.ReactElement<{ size?: number, strokeWidth?: number }>, { size: 24, strokeWidth: active ? 2.5 : 2 }) : icon}
+    <span className={`text-[9px] font-black uppercase tracking-widest ${active ? 'opacity-100 text-blue-700' : 'opacity-70'}`}>{label}</span>
   </button>
 );
 
