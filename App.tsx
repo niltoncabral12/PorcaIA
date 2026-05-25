@@ -538,20 +538,20 @@ const SidebarItem = ({ icon, label, active, onClick, disabled }: { icon: React.R
   <button
     onClick={onClick}
     disabled={disabled}
-    className={`flex items-center gap-4 px-4 py-3.5 rounded-2xl transition-all font-black text-xs uppercase tracking-widest text-left w-full group relative overflow-hidden ${disabled ? 'opacity-40 cursor-not-allowed' : ''
+    className={`flex items-center gap-4 px-5 py-3.5 rounded-2xl transition-all font-bold text-[13px] uppercase tracking-wider text-left w-full group relative overflow-hidden ${disabled ? 'opacity-40 cursor-not-allowed' : ''
       } ${active
-        ? 'bg-blue-600 shadow-lg shadow-blue-600/20 text-white'
-        : 'text-slate-400 hover:bg-white/5 hover:text-white'
+        ? 'text-white shadow-lg shadow-blue-500/10'
+        : 'text-[#5e6e85] hover:text-slate-200 hover:bg-white/[0.02]'
       }`}
   >
     {active && (
       <motion.div
         layoutId="activeTabSidebar"
-        className="absolute inset-0 bg-gradient-to-r from-blue-600 to-cyan-500 opacity-90"
+        className="absolute inset-0 bg-gradient-to-r from-[#0052d4] to-[#00c6ff]"
         transition={{ type: "spring", stiffness: 300, damping: 30 }}
       />
     )}
-    <div className={`relative z-10 ${active ? 'text-white' : 'text-slate-500 group-hover:text-blue-400'}`}>
+    <div className={`relative z-10 transition-colors duration-200 ${active ? 'text-white' : 'text-[#5e6e85] group-hover:text-slate-200'}`}>
       {icon}
     </div>
     <span className="relative z-10">{label}</span>

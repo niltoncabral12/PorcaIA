@@ -52,14 +52,12 @@ body {
 }
 
 .glass-sidebar {
-  background: rgba(15, 23, 42, 0.85);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border-right: 1px solid rgba(255, 255, 255, 0.05);
+  background: #0b0f19;
+  border-right: 1px solid rgba(255, 255, 255, 0.03);
 }
 
 .sidebar-gradient {
-  background: linear-gradient(180deg, #090e17 0%, #1e293b 100%);
+  background: #0b0f19;
 }
 
 .text-gradient-primary {
