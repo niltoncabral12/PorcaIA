@@ -86,6 +86,12 @@ export const saveStateToSupabase = async (state: AppState): Promise<void> => {
         try {
             const { data: { session } } = await supabase.auth.getSession();
             const userId = session?.user?.id;
+            
+            if (!userId) {
+                console.warn('⚠️ Não é possível salvar no Supabase: Usuário não autenticado.');
+                return;
+            }
+
             const userName = session?.user?.user_metadata?.name || 'Técnico';
             const timestamp = new Date().toISOString();
 
@@ -101,12 +107,12 @@ export const saveStateToSupabase = async (state: AppState): Promise<void> => {
 
             const { error } = await supabase
                 .from('app_state')
-                .upsert(recordsToSave, { onConflict: 'id' });
+                .upsert(recordsToSave, { onConflict: 'id,updated_by' });
 
             if (error) {
                 console.error('Erro ao salvar no Supabase:', error);
             } else {
-                console.log('✅ Dados salvos com segurança (modo particionado).');
+                console.log('✅ Dados salvos com segurança (modo particionado e isolado).');
             }
         } catch (err) {
             console.error('Erro de conexão ao salvar:', err);
