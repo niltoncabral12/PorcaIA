@@ -1,5 +1,5 @@
 
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import localforage from 'localforage';
 import { AppState, ReproductiveCycle, Producer, AppSettings, SowData, ServiceReceipt } from '../types';
 import { loadStateFromSupabase, saveStateToSupabase } from '../services/supabaseStorage';
@@ -92,11 +92,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         initializeApp();
     }, [isAuthenticated]);
 
+    const prevStateRef = useRef<AppState | null>(null);
+
     useEffect(() => {
         if (isAuthenticated && !isLoading && isDataLoaded) {
-            saveStateToSupabase(state);
+            const currentSowsCount = state.producers.reduce((acc, p) => acc + (p.sows?.length || 0), 0);
+            const prevSowsCount = prevStateRef.current ? prevStateRef.current.producers.reduce((acc, p) => acc + (p.sows?.length || 0), 0) : 0;
+
+            const currentBoarsCount = state.producers.reduce((acc, p) => acc + (p.boars?.length || 0), 0);
+            const prevBoarsCount = prevStateRef.current ? prevStateRef.current.producers.reduce((acc, p) => acc + (p.boars?.length || 0), 0) : 0;
+
+            const isDeletion = prevStateRef.current && (
+                state.producers.length < prevStateRef.current.producers.length ||
+                state.cycles.length < prevStateRef.current.cycles.length ||
+                (state.serviceReceipts || []).length < (prevStateRef.current.serviceReceipts || []).length ||
+                currentSowsCount < prevSowsCount ||
+                currentBoarsCount < prevBoarsCount
+            );
+
+            saveStateToSupabase(state, !!isDeletion);
             // Salvar sempre no IndexedDB como redundância local robusta
             localforage.setItem('progene_backup', state).catch(e => console.error('Erro ao salvar no IndexedDB:', e));
+            
+            prevStateRef.current = state;
+        } else if (isDataLoaded) {
+            prevStateRef.current = state;
         }
     }, [state, isAuthenticated, isLoading, isDataLoaded]);
 

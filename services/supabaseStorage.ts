@@ -78,11 +78,11 @@ export const loadStateFromSupabase = async (): Promise<AppState | null> => {
 // ==========================================
 // SALVAR ESTADO COMPLETO NO SUPABASE
 // ==========================================
-export const saveStateToSupabase = async (state: AppState): Promise<void> => {
+export const saveStateToSupabase = async (state: AppState, immediate: boolean = false): Promise<void> => {
     // Debounce: esperar 1.5s antes de salvar para evitar spam
     if (saveTimeout) clearTimeout(saveTimeout);
 
-    saveTimeout = setTimeout(async () => {
+    const performSave = async () => {
         try {
             // REVISÃO DE SEGURANÇA E POLÍTICAS RLS:
             // O acesso ao banco do Supabase é protegido e blindado por Row Level Security (RLS).
@@ -121,5 +121,11 @@ export const saveStateToSupabase = async (state: AppState): Promise<void> => {
         } catch (err) {
             console.error('Erro de conexão ao salvar:', err);
         }
-    }, 1500);
+    };
+
+    if (immediate) {
+        await performSave();
+    } else {
+        saveTimeout = setTimeout(performSave, 1500);
+    }
 };
