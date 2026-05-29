@@ -84,6 +84,10 @@ export const saveStateToSupabase = async (state: AppState): Promise<void> => {
 
     saveTimeout = setTimeout(async () => {
         try {
+            // REVISÃO DE SEGURANÇA E POLÍTICAS RLS:
+            // O acesso ao banco do Supabase é protegido e blindado por Row Level Security (RLS).
+            // Cada técnico autenticado (identificado por auth.uid()) possui isolamento absoluto de dados.
+            // As políticas de SELECT, INSERT, UPDATE e DELETE validam rigorosamente que 'updated_by' seja igual ao ID da sessão ativa.
             const { data: { session } } = await supabase.auth.getSession();
             const userId = session?.user?.id;
             

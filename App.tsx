@@ -58,7 +58,6 @@ const App: React.FC = () => {
   const { user, isAuthenticated, isLoading: isAuthLoading, logout } = useAuth();
   const { filteredCycles, activeProducer } = useProducerData(state);
 
-  const [showProducerChoice, setShowProducerChoice] = useState(false);
   const [forceAddProducer, setForceAddProducer] = useState(false);
   const [isOnline, setIsOnline] = useState(navigator.onLine);
 
@@ -120,13 +119,7 @@ const App: React.FC = () => {
     return () => window.removeEventListener('start-wizard', handleStartWizard);
   }, []);
 
-  const handleNewProducerClick = () => setShowProducerChoice(true);
 
-  const handleChoice = (type: 'existing' | 'new') => {
-    setShowProducerChoice(false);
-    setActiveTab('producers');
-    setForceAddProducer(type === 'new');
-  };
 
   const hasSupabaseConfig = !!import.meta.env.VITE_SUPABASE_URL && !!import.meta.env.VITE_SUPABASE_ANON_KEY;
 
@@ -183,53 +176,7 @@ const App: React.FC = () => {
 
   return (
     <div className="min-h-screen pb-24 md:pb-0 md:pl-64 flex flex-col bg-[#f1f5f9] relative">
-      {/* Modal de Escolha de Produtor */}
-      <AnimatePresence>
-        {showProducerChoice && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-md">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.9, y: 20 }}
-              className="bg-white rounded-[2.5rem] p-10 max-w-2xl w-full shadow-2xl border border-slate-100"
-            >
-              <div className="flex justify-between items-start mb-8">
-                <div>
-                  <h3 className="text-3xl font-black text-slate-800 tracking-tight italic uppercase">Novo Produtor</h3>
-                  <p className="text-slate-500 font-medium">Como deseja prosseguir com o registro?</p>
-                </div>
-                <button onClick={() => setShowProducerChoice(false)} className="p-3 hover:bg-slate-50 rounded-2xl text-slate-400 transition-colors">
-                  <X size={24} />
-                </button>
-              </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <button
-                  onClick={() => handleChoice('existing')}
-                  className="group p-8 rounded-[2rem] border-2 border-slate-100 hover:border-blue-600 hover:bg-blue-50 transition-all text-left"
-                >
-                  <div className="w-14 h-14 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-400 group-hover:bg-blue-600 group-hover:text-white transition-all mb-6">
-                    <Users size={28} />
-                  </div>
-                  <h4 className="text-xl font-black text-slate-800 mb-2 group-hover:text-blue-700">Já Cadastrado</h4>
-                  <p className="text-sm text-slate-500 font-medium leading-relaxed">O produtor já possui registro. Selecione-o na lista para acessar seus dados.</p>
-                </button>
-
-                <button
-                  onClick={() => handleChoice('new')}
-                  className="group p-8 rounded-[2rem] border-2 border-slate-100 hover:border-blue-600 hover:bg-blue-50 transition-all text-left"
-                >
-                  <div className="w-14 h-14 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-400 group-hover:bg-blue-600 group-hover:text-white transition-all mb-6">
-                    <Plus size={28} />
-                  </div>
-                  <h4 className="text-xl font-black text-slate-800 mb-2 group-hover:text-blue-700">Novo Cadastro</h4>
-                  <p className="text-sm text-slate-500 font-medium leading-relaxed">Registrar um novo produtor no sistema para iniciar o controle reprodutivo.</p>
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
 
       {/* Sidebar Refinada */}
       <aside className="hidden md:flex flex-col fixed left-0 top-0 bottom-0 w-64 sidebar-gradient text-white p-6 z-20 shadow-2xl glass-sidebar">
@@ -243,12 +190,10 @@ const App: React.FC = () => {
         <nav className="flex flex-col gap-1.5 flex-1">
           <SidebarItem icon={<LayoutDashboard size={20} />} label="Painel" active={activeTab === 'dashboard'} onClick={() => setActiveTab('dashboard')} />
           <SidebarItem icon={<Users size={20} />} label="Produtores" active={activeTab === 'producers'} onClick={() => setActiveTab('producers')} />
-          {/* <SidebarItem
-            icon={<UserPlus size={20} />}
-            label="Novo Produtor"
-            active={false}
-            onClick={handleNewProducerClick}
-          /> */}
+          {/* 
+            Aba "Novo Produtor" desativada e ocultada a pedido do usuário. 
+            O cadastro de produtores agora é gerenciado de forma segura e exclusiva na aba "Produtores".
+          */}
           <SidebarItem icon={<BarChart3 size={20} />} label="Indicadores" active={activeTab === 'indicators'} onClick={() => setActiveTab('indicators')} />
           <SidebarItem icon={<CalendarDays size={20} />} label="Agenda" active={activeTab === 'schedule'} onClick={() => setActiveTab('schedule')} />
           <SidebarItem icon={<Baby size={20} />} label="Leitões" active={activeTab === 'piglets'} onClick={() => setActiveTab('piglets')} />

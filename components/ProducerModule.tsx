@@ -92,7 +92,6 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
   const onUpdateState = updateState;
   const onSaveCycle = saveCycle;
   const [isAddingProducer, setIsAddingProducer] = useState(false);
-  const [showChoiceModal, setShowChoiceModal] = useState(false);
   const [selectedProducerId, setSelectedProducerId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterPhase, setFilterPhase] = useState<'Todos' | 'Inscrição' | 'Ativo'>('Todos');
@@ -108,7 +107,7 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
 
   useEffect(() => {
     if (initialIsAdding) {
-      setShowChoiceModal(true);
+      setIsAddingProducer(true);
       onAddHandled?.();
     }
   }, [initialIsAdding, onAddHandled]);
@@ -497,7 +496,7 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
               <p className="text-slate-500 font-medium mt-2">Escolha uma pasta digital para acessar o dashboard exclusivo.</p>
             </div>
             <button
-              onClick={() => setShowChoiceModal(true)}
+              onClick={() => setIsAddingProducer(true)}
               className="bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-700 hover:to-cyan-600 text-white px-8 py-4 rounded-2xl flex items-center gap-2 transition-all shadow-lg shadow-blue-500/30 hover:shadow-cyan-500/40 font-black uppercase tracking-widest text-xs hover:scale-105 active:scale-95"
             >
               <Plus size={20} /> Novo Produtor
@@ -1461,58 +1460,6 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
           </div>
         </div>
       )}
-
-      {/* Add Producer Modal */}
-      {/* Modal de Escolha de Produtor */}
-      <AnimatePresence>
-        {showChoiceModal && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.9, y: 20 }}
-              className="bg-white rounded-[2.5rem] p-10 max-w-2xl w-full shadow-2xl border border-slate-100"
-            >
-              <div className="flex justify-between items-start mb-8">
-                <div>
-                  <h3 className="text-3xl font-black text-slate-800 tracking-tight italic uppercase">Novo Produtor</h3>
-                  <p className="text-slate-500 font-medium">Como deseja prosseguir com o registro?</p>
-                </div>
-                <button onClick={() => setShowChoiceModal(false)} className="p-3 hover:bg-slate-50 rounded-2xl text-slate-400 transition-colors">
-                  <X size={24} />
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <button
-                  onClick={() => setShowChoiceModal(false)}
-                  className="group p-8 rounded-[2rem] border-2 border-slate-100 hover:border-blue-600 hover:bg-blue-50 transition-all text-left"
-                >
-                  <div className="w-14 h-14 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-400 group-hover:bg-blue-600 group-hover:text-white transition-all mb-6">
-                    <Users size={28} />
-                  </div>
-                  <h4 className="text-xl font-black text-slate-800 mb-2 group-hover:text-blue-700">Já Cadastrado</h4>
-                  <p className="text-sm text-slate-500 font-medium leading-relaxed">O produtor já possui registro. Selecione-o na lista para acessar seus dados.</p>
-                </button>
-
-                <button
-                  onClick={() => {
-                    setShowChoiceModal(false);
-                    setIsAddingProducer(true);
-                  }}
-                  className="group p-8 rounded-[2rem] border-2 border-slate-100 hover:border-blue-600 hover:bg-blue-50 transition-all text-left"
-                >
-                  <div className="w-14 h-14 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-400 group-hover:bg-blue-600 group-hover:text-white transition-all mb-6">
-                    <UserPlus size={28} />
-                  </div>
-                  <h4 className="text-xl font-black text-slate-800 mb-2 group-hover:text-blue-700">Novo Cadastro</h4>
-                  <p className="text-sm text-slate-500 font-medium leading-relaxed">Registrar um novo produtor no sistema para iniciar o controle reprodutivo.</p>
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence >
 
       <AnimatePresence>
         {isAddingProducer && (
