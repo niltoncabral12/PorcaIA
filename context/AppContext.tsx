@@ -64,8 +64,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             setIsLoading(true);
             
             // 1. Tentar carregar do IndexedDB primeiro (super rápido e sem limite de 5MB)
+            let localData: AppState | null = null;
             try {
-                const localData = await localforage.getItem<AppState>('progene_backup');
+                localData = await localforage.getItem<AppState>('progene_backup');
                 if (localData) {
                     setState(localData);
                 }
@@ -74,12 +75,44 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             }
 
             // 2. Sincronizar com a nuvem (Supabase)
-            const supabaseState = await loadStateFromSupabase();
-            if (supabaseState) {
-                setState(supabaseState);
-                setIsDataLoaded(true);
-                // Atualizar backup local com os dados mais recentes da nuvem
-                await localforage.setItem('progene_backup', supabaseState);
+            const result = await loadStateFromSupabase();
+            if (result) {
+                const { state: supabaseState, lastUpdated: cloudLastUpdatedStr } = result;
+                
+                // Pegar timestamp da última alteração local
+                const localLastUpdatedStr = localStorage.getItem('progene_last_local_update') || new Date(0).toISOString();
+                
+                const localTime = new Date(localLastUpdatedStr).getTime();
+                const cloudTime = new Date(cloudLastUpdatedStr).getTime();
+
+                // Verificar se o Supabase está vazio
+                const isSupabaseEmpty = (!supabaseState.producers || supabaseState.producers.length === 0) &&
+                                        (!supabaseState.cycles || supabaseState.cycles.length === 0);
+                
+                const hasLocalData = localData && (
+                    (localData.producers && localData.producers.length > 0) ||
+                    (localData.cycles && localData.cycles.length > 0)
+                );
+
+                if (localTime > cloudTime || (isSupabaseEmpty && hasLocalData)) {
+                    console.log('Dados locais são mais recentes ou nuvem está vazia. Sincronizando local -> nuvem...');
+                    if (localData) {
+                        setState(localData);
+                        setIsDataLoaded(true);
+                        // Atualizar imediatamente no Supabase
+                        await saveStateToSupabase(localData, true);
+                    } else {
+                        setState(supabaseState);
+                        setIsDataLoaded(true);
+                    }
+                } else {
+                    console.log('Dados da nuvem são mais recentes ou iguais. Usando dados da nuvem.');
+                    setState(supabaseState);
+                    setIsDataLoaded(true);
+                    // Atualizar backup local com os dados mais recentes da nuvem
+                    await localforage.setItem('progene_backup', supabaseState);
+                    localStorage.setItem('progene_last_local_update', cloudLastUpdatedStr);
+                }
             } else {
                 console.error('Falha ao sincronizar com nuvem. Mantendo dados locais (IndexedDB) para segurança.');
                 // Define isDataLoaded para permitir edições offline seguras
@@ -109,6 +142,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 currentSowsCount < prevSowsCount ||
                 currentBoarsCount < prevBoarsCount
             );
+
+            // Verificar se houve alterações reais no estado para atualizar o timestamp local
+            const hasChanged = prevStateRef.current && (
+                JSON.stringify(state.producers) !== JSON.stringify(prevStateRef.current.producers) ||
+                JSON.stringify(state.cycles) !== JSON.stringify(prevStateRef.current.cycles) ||
+                JSON.stringify(state.serviceReceipts) !== JSON.stringify(prevStateRef.current.serviceReceipts) ||
+                JSON.stringify(state.settings) !== JSON.stringify(prevStateRef.current.settings) ||
+                JSON.stringify(state.property) !== JSON.stringify(prevStateRef.current.property)
+            );
+
+            if (hasChanged) {
+                localStorage.setItem('progene_last_local_update', new Date().toISOString());
+            }
 
             saveStateToSupabase(state, !!isDeletion);
             // Salvar sempre no IndexedDB como redundância local robusta

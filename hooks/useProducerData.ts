@@ -7,8 +7,11 @@ export const calculateStats = (cycles: ReproductiveCycle[], producers: Producer[
   let bornAlive = 0;
   let stillborn = 0;
   let mummified = 0;
+  let totalWeaned = 0;
   let totalBirthWeight = 0;
   let weightCount = 0;
+  let totalWeaningWeight = 0;
+  let weaningWeightCount = 0;
   let totalFarrowings = 0;
   let activeCyclesCount = 0;
   let totalSowsInseminated = 0;
@@ -18,7 +21,6 @@ export const calculateStats = (cycles: ReproductiveCycle[], producers: Producer[
 
   // Processamento de Ciclos e Partos
   cycles.forEach(cycle => {
-    // Contamos porcas em ciclos que já deveriam ter parido ou que têm resultado
     totalSowsInseminated += cycle.sows.length;
 
     if (cycle.status === 'active') {
@@ -42,6 +44,7 @@ export const calculateStats = (cycles: ReproductiveCycle[], producers: Producer[
         bornAlive += (f.bornAlive || 0);
         stillborn += (f.stillborn || 0);
         mummified += (f.mummified || 0);
+        totalWeaned += (f.weanedCount || 0);
 
         if (f.piglets && f.piglets.length > 0) {
           f.piglets.forEach(p => {
@@ -49,18 +52,35 @@ export const calculateStats = (cycles: ReproductiveCycle[], producers: Producer[
               totalBirthWeight += p.birthWeight;
               weightCount++;
             }
+            if (p.weaningWeight) {
+              totalWeaningWeight += p.weaningWeight;
+              weaningWeightCount++;
+            }
           });
-        } else if (f.avgWeight) {
-          totalBirthWeight += f.avgWeight * (f.bornAlive || 0);
-          weightCount += (f.bornAlive || 0);
+        } else {
+          if (f.avgWeight) {
+            totalBirthWeight += f.avgWeight * (f.bornAlive || 0);
+            weightCount += (f.bornAlive || 0);
+          }
+          if (f.avgWeaningWeight) {
+            totalWeaningWeight += f.avgWeaningWeight * (f.weanedCount || 0);
+            weaningWeightCount += (f.weanedCount || 0);
+          }
         }
       }
     });
   });
 
   const avgPigletsPerFarrowing = totalFarrowings > 0 ? totalBorn / totalFarrowings : 0;
-  const mortalityRate = totalBorn > 0 ? ((stillborn + mummified) / totalBorn) * 100 : 0;
+  // Mortalidade Perinatal (Natimortos + Mumificados)
+  const perinatalMortalityRate = totalBorn > 0 ? ((stillborn + mummified) / totalBorn) * 100 : 0;
+  // Mortalidade Pré-Desmame (Perda durante a lactação)
+  const preWeaningMortalityRate = bornAlive > 0 ? ((bornAlive - totalWeaned) / bornAlive) * 100 : 0;
+  // Mortalidade Total (Perinatal + Lactação)
+  const mortalityRate = totalBorn > 0 ? ((stillborn + mummified + (bornAlive - totalWeaned)) / totalBorn) * 100 : 0;
+
   const avgBirthWeight = weightCount > 0 ? totalBirthWeight / weightCount : 0;
+  const avgWeaningWeight = weaningWeightCount > 0 ? totalWeaningWeight / weaningWeightCount : 0;
   const birthRate = totalSowsInseminated > 0 ? (totalFarrowings / totalSowsInseminated) * 100 : 0;
 
   // Dados de Produtores
@@ -80,22 +100,32 @@ export const calculateStats = (cycles: ReproductiveCycle[], producers: Producer[
   const producerBreakdown = producers.map(producer => {
     const pCycles = cycles.filter(c => c.producerId === producer.id);
     let pTotalBorn = 0;
+    let pBornAlive = 0;
     let pStillborn = 0;
     let pMummified = 0;
+    let pWeaned = 0;
     let pFarrowCount = 0;
+    let pSowsInseminated = 0;
 
     pCycles.forEach(c => {
+      pSowsInseminated += c.sows.length;
       c.sows.forEach(s => {
         if (s.farrowing?.outcome === 'Nascimento') {
           pFarrowCount++;
           const f = s.farrowing;
           const calcTotal = (f.bornAlive || 0) + (f.stillborn || 0) + (f.mummified || 0);
           pTotalBorn += Math.max(f.totalBorn || 0, calcTotal);
+          pBornAlive += (f.bornAlive || 0);
           pStillborn += (f.stillborn || 0);
           pMummified += (f.mummified || 0);
+          pWeaned += (f.weanedCount || 0);
         }
       });
     });
+
+    const pPerinatalMortality = pTotalBorn > 0 ? ((pStillborn + pMummified) / pTotalBorn) * 100 : 0;
+    const pPreWeaningMortality = pBornAlive > 0 ? ((pBornAlive - pWeaned) / pBornAlive) * 100 : 0;
+    const pTotalMortality = pTotalBorn > 0 ? ((pStillborn + pMummified + (pBornAlive - pWeaned)) / pTotalBorn) * 100 : 0;
 
     return {
       id: producer.id,
@@ -103,8 +133,12 @@ export const calculateStats = (cycles: ReproductiveCycle[], producers: Producer[
       farmName: producer.farmName,
       cyclesCount: pCycles.length,
       avgPiglets: pFarrowCount > 0 ? pTotalBorn / pFarrowCount : 0,
-      mortalityRate: pTotalBorn > 0 ? ((pStillborn + pMummified) / pTotalBorn) * 100 : 0,
-      totalBorn: pTotalBorn
+      mortalityRate: pTotalMortality,
+      preWeaningMortality: pPreWeaningMortality,
+      perinatalMortality: pPerinatalMortality,
+      farrowingRate: pSowsInseminated > 0 ? (pFarrowCount / pSowsInseminated) * 100 : 0,
+      totalBorn: pTotalBorn,
+      totalWeaned: pWeaned
     };
   }).sort((a, b) => b.totalBorn - a.totalBorn);
 
@@ -157,8 +191,6 @@ export const calculateStats = (cycles: ReproductiveCycle[], producers: Producer[
        if (c.semenTraceabilityMap) {
          Object.keys(c.semenTraceabilityMap).forEach(breedKey => {
            const breed = normalizeBreed(breedKey);
-           // Adicionamos o proporcional de porcas se o dado estiver no nível do ciclo
-           // Mas para evitar duplicidade, só fazemos se a porca não tiver breed
            const targetSowsCount = c.sows.filter(s => !s.boarBreed || s.boarBreed === 'Não Definido').length;
            if (targetSowsCount > 0) {
              breedUsageMap.set(breed, (breedUsageMap.get(breed) || 0) + targetSowsCount);
@@ -184,7 +216,10 @@ export const calculateStats = (cycles: ReproductiveCycle[], producers: Producer[
   return {
     avgPigletsPerFarrowing,
     mortalityRate,
+    perinatalMortalityRate,
+    preWeaningMortalityRate,
     avgBirthWeight,
+    avgWeaningWeight,
     birthRate,
     activeCyclesCount,
     totalSowsCount,
@@ -196,11 +231,13 @@ export const calculateStats = (cycles: ReproductiveCycle[], producers: Producer[
     bornAlive,
     stillborn,
     mummified,
+    totalWeaned,
     totalFarrowings,
     producerBreakdown,
     predictedInseminations
   };
 };
+
 
 export const useProducerData = (state: AppState) => {
   const activeProducer = useMemo(() =>

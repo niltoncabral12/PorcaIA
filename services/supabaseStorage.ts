@@ -33,41 +33,57 @@ let saveTimeout: ReturnType<typeof setTimeout> | null = null;
 // ==========================================
 // CARREGAR ESTADO COMPLETO DO SUPABASE
 // ==========================================
-export const loadStateFromSupabase = async (): Promise<AppState | null> => {
+export const loadStateFromSupabase = async (): Promise<{ state: AppState; lastUpdated: string } | null> => {
     try {
         const { data, error } = await supabase
             .from('app_state')
-            .select('id, data');
+            .select('id, data, updated_at');
 
         if (error) {
             console.error('Erro ao consultar Supabase:', error);
             return null;
         }
 
-        if (!data || data.length === 0) return DEFAULT_STATE;
+        if (!data || data.length === 0) {
+            return { state: DEFAULT_STATE, lastUpdated: new Date(0).toISOString() };
+        }
+
+        // Encontrar o timestamp mais recente da nuvem
+        const latestTime = data.reduce((latest, record) => {
+            if (!record.updated_at) return latest;
+            const recordTime = new Date(record.updated_at).getTime();
+            return recordTime > latest ? recordTime : latest;
+        }, 0);
+        const lastUpdated = new Date(latestTime).toISOString();
 
         // Migração: Se o banco ainda estiver no formato antigo ('global'), carregamos ele
         const globalRecord = data.find(r => r.id === 'global');
         if (globalRecord && data.length === 1) {
             const savedState = globalRecord.data as AppState;
             return {
-                producers: savedState.producers || [],
-                activeProducerId: savedState.activeProducerId || null,
-                property: savedState.property || DEFAULT_STATE.property,
-                cycles: savedState.cycles || [],
-                serviceReceipts: savedState.serviceReceipts || [],
-                settings: savedState.settings || DEFAULT_SETTINGS,
+                state: {
+                    producers: savedState.producers || [],
+                    activeProducerId: savedState.activeProducerId || null,
+                    property: savedState.property || DEFAULT_STATE.property,
+                    cycles: savedState.cycles || [],
+                    serviceReceipts: savedState.serviceReceipts || [],
+                    settings: savedState.settings || DEFAULT_SETTINGS,
+                },
+                lastUpdated
             };
         }
 
         // Novo formato estruturado (dados divididos por módulo em vez de um grande JSON)
         return {
-            producers: data.find(r => r.id === 'producers')?.data || [],
-            activeProducerId: null, // Tela limpa por segurança ao carregar em outro aparelho
-            property: data.find(r => r.id === 'property')?.data || DEFAULT_STATE.property,
-            cycles: data.find(r => r.id === 'cycles')?.data || [],
-            serviceReceipts: data.find(r => r.id === 'serviceReceipts')?.data || [],
-            settings: data.find(r => r.id === 'settings')?.data || DEFAULT_SETTINGS,
+            state: {
+                producers: data.find(r => r.id === 'producers')?.data || [],
+                activeProducerId: null, // Tela limpa por segurança ao carregar em outro aparelho
+                property: data.find(r => r.id === 'property')?.data || DEFAULT_STATE.property,
+                cycles: data.find(r => r.id === 'cycles')?.data || [],
+                serviceReceipts: data.find(r => r.id === 'serviceReceipts')?.data || [],
+                settings: data.find(r => r.id === 'settings')?.data || DEFAULT_SETTINGS,
+            },
+            lastUpdated
         };
     } catch (err) {
         console.error('Erro fatal ao carregar do Supabase:', err);

@@ -111,6 +111,7 @@ const AdvancedIndicators: React.FC<AdvancedIndicatorsProps> = React.memo(() => {
   // 3. Farm Metrics
   const farmStats = React.useMemo(() => {
     let totalSowsInseminated = 0;
+    let totalFarrowings = 0;
     let totalBorn = 0;
     let bornAlive = 0;
     let totalWeaned = 0;
@@ -120,6 +121,7 @@ const AdvancedIndicators: React.FC<AdvancedIndicatorsProps> = React.memo(() => {
       totalSowsInseminated += cycle.sows.length;
       cycle.sows.forEach(sow => {
         if (sow.farrowing?.outcome === 'Nascimento') {
+          totalFarrowings++;
           totalBorn += sow.farrowing.totalBorn || 0;
           bornAlive += sow.farrowing.bornAlive || 0;
           totalWeaned += sow.farrowing.weanedCount || 0;
@@ -128,12 +130,14 @@ const AdvancedIndicators: React.FC<AdvancedIndicatorsProps> = React.memo(() => {
             sow.farrowing.piglets.forEach(p => {
               if (p.weaningWeight) weaningWeights.push(p.weaningWeight);
             });
+          } else if (sow.farrowing.avgWeaningWeight) {
+            weaningWeights.push(sow.farrowing.avgWeaningWeight);
           }
         }
       });
     });
 
-    const birthRate = totalSowsInseminated > 0 ? (totalBorn / totalSowsInseminated) * 100 : 0;
+    const birthRate = totalSowsInseminated > 0 ? (totalFarrowings / totalSowsInseminated) * 100 : 0;
     const preWeaningMortality = bornAlive > 0 ? ((bornAlive - totalWeaned) / bornAlive) * 100 : 0;
     const avgWeaningWeight = weaningWeights.length > 0 ? weaningWeights.reduce((a, b) => a + b, 0) / weaningWeights.length : 0;
 
