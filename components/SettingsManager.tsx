@@ -12,13 +12,11 @@ import {
   AlertCircle,
   Settings as SettingsIcon,
   ShieldAlert,
-  Cloud,
   Clock
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 import CatalogSection from './CatalogSection';
-import CloudBackup from './CloudBackup';
 
 import { useApp } from '../context/AppContext';
 
@@ -201,13 +199,6 @@ const SettingsManager: React.FC = () => {
                   isUpload
                   onUpload={handleImport}
                 />
-              </div>
-
-              <div className="bg-white rounded-[2.5rem] border border-slate-100 p-8 md:p-10 shadow-sm">
-                <h4 className="text-xl font-black text-slate-800 mb-8 flex items-center gap-3 italic uppercase tracking-tight">
-                  <Cloud className="text-blue-600" size={24} /> Backup em Nuvem
-                </h4>
-                <CloudBackup state={state} />
               </div>
 
               {/* Webhook (Planilhas Automáticas) */}

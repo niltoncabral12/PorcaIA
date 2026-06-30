@@ -100,13 +100,14 @@ export const saveStateToSupabase = async (state: AppState, immediate: boolean = 
 
     const performSave = async () => {
         try {
-            // REVISÃO DE SEGURANÇA E POLÍTICAS RLS:
-            // O acesso ao banco do Supabase é protegido e blindado por Row Level Security (RLS).
-            // Cada técnico autenticado (identificado por auth.uid()) possui isolamento absoluto de dados.
-            // As políticas de SELECT, INSERT, UPDATE e DELETE validam rigorosamente que 'updated_by' seja igual ao ID da sessão ativa.
+            // MODELO DE DADOS COMPARTILHADO:
+            // Todos os técnicos autenticados da Progene compartilham o mesmo conjunto de dados
+            // (uma única linha por tipo em 'app_state', sem partição por usuário). As políticas
+            // RLS permitem leitura/escrita a qualquer técnico autenticado; 'updated_by' serve
+            // apenas como registro de auditoria (quem fez a última alteração).
             const { data: { session } } = await supabase.auth.getSession();
             const userId = session?.user?.id;
-            
+
             if (!userId) {
                 console.warn('⚠️ Não é possível salvar no Supabase: Usuário não autenticado.');
                 return;
@@ -127,12 +128,12 @@ export const saveStateToSupabase = async (state: AppState, immediate: boolean = 
 
             const { error } = await supabase
                 .from('app_state')
-                .upsert(recordsToSave, { onConflict: 'id,updated_by' });
+                .upsert(recordsToSave, { onConflict: 'id' });
 
             if (error) {
                 console.error('Erro ao salvar no Supabase:', error);
             } else {
-                console.log('✅ Dados salvos com segurança (modo particionado e isolado).');
+                console.log('✅ Dados salvos com segurança (modelo de equipe compartilhado).');
             }
         } catch (err) {
             console.error('Erro de conexão ao salvar:', err);

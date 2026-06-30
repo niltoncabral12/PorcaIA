@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { AppState, Producer, SowData, ReproductiveCycle, BoarData } from '../types';
-import { getCyclesByProducer } from '../services/storage';
 import { getSowStatusInfo } from '../utils/statusHelpers';
 import { useProducerData, useIndividualStats } from '../hooks/useProducerData';
 import PremiumStatCard from './Dashboard/PremiumStatCard';
@@ -415,9 +414,8 @@ const ProducerModule: React.FC<ProducerModuleProps> = React.memo(({
 
   const producerCycles = React.useMemo(() => {
     if (!selectedProducerId) return [];
-    if (selectedProducerId === state.activeProducerId) return state.cycles;
-    return getCyclesByProducer(selectedProducerId);
-  }, [selectedProducerId, state.activeProducerId, state.cycles]);
+    return state.cycles.filter(c => c.producerId === selectedProducerId);
+  }, [selectedProducerId, state.cycles]);
 
 
   const handleConfirmRegistration = (producerId: string) => {

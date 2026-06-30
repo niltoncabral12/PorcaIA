@@ -1,8 +1,6 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { Sparkles, TrendingUp, Lightbulb } from 'lucide-react';
-import { GoogleGenAI } from "@google/genai";
-import { AppState } from '../types';
 import { motion } from 'framer-motion';
 
 import { useApp } from '../context/AppContext';
@@ -24,9 +22,6 @@ const SmartInsights: React.FC<SmartInsightsProps> = () => {
 
     setLoading(true);
     try {
-      const ai = new GoogleGenAI({ apiKey: import.meta.env.VITE_GEMINI_API_KEY || '' });
-      const model = "gemini-1.5-flash";
-
       const dataSummary = {
         totalCycles: filteredCycles.length,
         totalSows: filteredCycles.reduce((acc, c) => acc + c.sows.length, 0),
@@ -35,22 +30,27 @@ const SmartInsights: React.FC<SmartInsightsProps> = () => {
         categories: filteredCycles.flatMap(c => c.sows.map(s => s.category))
       };
 
-      const prompt = `
-        Você é um especialista em reprodução suína da Progene. 
-        Analise os seguintes dados de produção e forneça 3 insights curtos e práticos (em português de Portugal) para o produtor.
-        Foque em: eficiência reprodutiva, escolha de protocolos hormonais e manejo de nulíparas vs multíparas.
-        
-        Dados: ${JSON.stringify(dataSummary)}
-        
-        Formate a resposta como uma lista de 3 pontos, cada um começando com um emoji relevante.
-      `;
-
-      const response = await ai.models.generateContent({
-        model,
-        contents: prompt,
+      // A geração roda no servidor (api/gemini-insights.ts) para que a chave
+      // do Gemini nunca seja exposta no bundle do cliente.
+      const res = await fetch('/api/gemini-insights', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dataSummary }),
       });
 
-      setInsights(response.text || 'Não foi possível gerar insights no momento.');
+      if (!res.ok) {
+        if (res.status === 404) {
+          // Rota de API indisponível: típico em `npm run dev` (Vite puro),
+          // onde funções serverless não rodam. Funciona normalmente quando
+          // publicado na Vercel (ou via `vercel dev`).
+          setInsights('Insights de IA disponíveis apenas no ambiente publicado (Vercel).');
+          return;
+        }
+        throw new Error('Falha ao gerar insights');
+      }
+
+      const data = await res.json();
+      setInsights(data.text || 'Não foi possível gerar insights no momento.');
     } catch (error) {
       console.error('Error generating insights:', error);
       setInsights('Erro ao conectar com a inteligência Progene. Verifique sua conexão.');

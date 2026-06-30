@@ -18,13 +18,11 @@ import {
   Search,
   ChevronRight,
   PiggyBank,
-  X,
-  Activity,
-  ShieldAlert
+  Activity
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useApp } from '../context/AppContext';
-import { ServiceItem, ServiceReceipt, Producer, PigletRecord, SowData } from '../types';
+import { ServiceItem, ServiceReceipt } from '../types';
 import { formatDate } from '../utils/dateHelpers';
 import { generateServiceReceiptPDF } from '../services/pdfService';
 
@@ -111,23 +109,6 @@ const BillingModule: React.FC = () => {
       : i
     ));
   };
-
-  const importPiglets = () => {
-    if (!selectedProducer) return;
-    setShowImportModal(true);
-  };
-
-  const confirmImport = (litters: { sowId: string, count: number, breed: string }[]) => {
-    const total = litters.reduce((acc, l) => acc + l.count, 0);
-    if (total > 0) {
-      const service = PACKAGES[1]; // Manejo Completo
-      addItem({ ...service, quantity: total } as any);
-      setNotes(prev => prev + (prev ? '\n' : '') + 'Importado: ' + litters.map(l => `Matriz #${l.sowId} (${l.count} leitões - ${l.breed})`).join(', '));
-    }
-    setShowImportModal(false);
-  };
-
-  const [showImportModal, setShowImportModal] = useState(false);
 
   const availableLitters = useMemo(() => {
     if (!selectedProducer) return [];
@@ -778,59 +759,6 @@ const BillingModule: React.FC = () => {
               </section>
             </div>
           </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Modal de Importação de Leitões */}
-      <AnimatePresence>
-        {showImportModal && (
-          <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md">
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              className="bg-white rounded-[2.5rem] shadow-2xl max-w-lg w-full p-8"
-            >
-              <div className="flex justify-between items-start mb-6">
-                <div>
-                  <h3 className="text-2xl font-black text-slate-800 tracking-tight italic uppercase">Importar Leitões</h3>
-                  <p className="text-slate-500 font-medium">Selecione as leitegadas para aplicar o serviço</p>
-                </div>
-                <button onClick={() => setShowImportModal(false)} className="p-2 hover:bg-slate-50 rounded-xl text-slate-300">
-                  <X size={20} />
-                </button>
-              </div>
-
-              <div className="space-y-3 max-h-[400px] overflow-y-auto pr-2 custom-scrollbar">
-                {availableLitters.length === 0 ? (
-                  <p className="py-12 text-center text-slate-400 font-bold">Nenhuma leitegada recente encontrada para este produtor.</p>
-                ) : (
-                  availableLitters.map((litter, idx) => (
-                    <button
-                      key={idx}
-                      onClick={() => confirmImport([litter])}
-                      className="w-full flex items-center justify-between p-5 rounded-2xl bg-slate-50 border border-slate-100 hover:border-blue-600 hover:bg-blue-50 transition-all text-left"
-                    >
-                      <div>
-                        <p className="font-black text-slate-700">Matriz #{litter.sowId}</p>
-                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{litter.count} Leitões vivos • {litter.breed}</p>
-                      </div>
-                      <ChevronRight size={18} className="text-slate-300" />
-                    </button>
-                  ))
-                )}
-              </div>
-
-              {availableLitters.length > 0 && (
-                <button
-                  onClick={() => confirmImport(availableLitters)}
-                  className="w-full mt-6 bg-[#0f172a] hover:bg-slate-800 text-white font-black py-4 rounded-2xl transition-all flex items-center justify-center gap-2"
-                >
-                  Importar Todas ({availableLitters.length})
-                </button>
-              )}
-            </motion.div>
-          </div>
         )}
       </AnimatePresence>
 

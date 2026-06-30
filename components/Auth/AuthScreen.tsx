@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { LogIn, Mail, Lock, UserPlus, AlertCircle, User, CheckCircle2, ArrowRight, Eye, EyeOff, ShieldCheck } from 'lucide-react';
+import { LogIn, Mail, Lock, UserPlus, AlertCircle, User, CheckCircle2, ArrowRight, Eye, EyeOff, ShieldCheck, KeyRound } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
 const AuthScreen: React.FC = () => {
@@ -9,6 +9,7 @@ const AuthScreen: React.FC = () => {
     const [password, setPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
     const [name, setName] = useState('');
+    const [inviteCode, setInviteCode] = useState('');
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
     const [isLoading, setIsLoading] = useState(false);
@@ -20,6 +21,7 @@ const AuthScreen: React.FC = () => {
         if (view === 'register') {
             if (!name.trim()) return 'Por favor, insira o seu nome completo.';
             if (name.trim().length < 3) return 'O nome deve ter pelo menos 3 caracteres.';
+            if (!inviteCode.trim()) return 'Insira o código de convite fornecido pela Progene.';
         }
         if (!email.trim()) return 'Por favor, insira o seu email.';
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return 'Por favor, insira um email válido.';
@@ -28,6 +30,25 @@ const AuthScreen: React.FC = () => {
             return 'As senhas não coincidem.';
         }
         return null;
+    };
+
+    // Verifica o código de convite no servidor antes de permitir o cadastro.
+    // Se a rota não existir (ex: `npm run dev` sem funções serverless), não
+    // bloqueia — apenas a proteção definitiva (painel do Supabase) continua valendo.
+    const checkInviteCode = async (): Promise<string | null> => {
+        try {
+            const res = await fetch('/api/verify-invite', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code: inviteCode.trim() }),
+            });
+            if (res.status === 404) return null;
+            const data = await res.json();
+            if (!data.valid) return 'Código de convite inválido.';
+            return null;
+        } catch {
+            return null;
+        }
     };
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -50,6 +71,12 @@ const AuthScreen: React.FC = () => {
                     setError(result.message || 'Credenciais inválidas. Tente novamente.');
                 }
             } else {
+                const inviteError = await checkInviteCode();
+                if (inviteError) {
+                    setError(inviteError);
+                    setIsLoading(false);
+                    return;
+                }
                 const result = await register({ email, password, name, role: 'técnico' });
                 if (result.success) {
                     setSuccess(result.message);
@@ -57,6 +84,7 @@ const AuthScreen: React.FC = () => {
                     setPassword('');
                     setConfirmPassword('');
                     setName('');
+                    setInviteCode('');
                     setTimeout(() => {
                         setView('login');
                         setSuccess('');
@@ -78,6 +106,7 @@ const AuthScreen: React.FC = () => {
         setSuccess('');
         setPassword('');
         setConfirmPassword('');
+        setInviteCode('');
     };
 
     const passwordStrength = (pwd: string): { label: string; color: string; width: string } => {
@@ -173,6 +202,24 @@ const AuthScreen: React.FC = () => {
                                             required
                                             className="w-full pl-11 pr-5 py-3.5 bg-slate-50 border-2 border-transparent focus:border-blue-500 focus:bg-white rounded-2xl outline-none transition-all font-semibold text-sm text-slate-700 placeholder:text-slate-300"
                                             placeholder="Ex: Roberto Silva"
+                                        />
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Campo Código de Convite (só no registro) */}
+                            {view === 'register' && (
+                                <div className="space-y-1.5">
+                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Código de Convite</label>
+                                    <div className="relative group">
+                                        <KeyRound className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-blue-600 transition-colors" size={18} />
+                                        <input
+                                            type="text"
+                                            value={inviteCode}
+                                            onChange={(e) => setInviteCode(e.target.value)}
+                                            required
+                                            className="w-full pl-11 pr-5 py-3.5 bg-slate-50 border-2 border-transparent focus:border-blue-500 focus:bg-white rounded-2xl outline-none transition-all font-semibold text-sm text-slate-700 placeholder:text-slate-300"
+                                            placeholder="Fornecido pela equipa Progene"
                                         />
                                     </div>
                                 </div>
